@@ -1,4 +1,4 @@
-# pos-admin: standalone admin tool (design, awaiting approval)
+# pos-admin: standalone admin tool (design, approved 2026-11-30)
 
 ## Intent
 Upper management and tech staff need to archive old sales and do related maintenance without the POS,
@@ -49,8 +49,8 @@ app**, which runs the tills; the Rust POS is not ready to use.
 2. Status, preview, find, backup (read-only on live data).
 3. Archive and restore: port `tools/archive_sales.py` with its safety rules and its tests, same archive file
    format and `archive_log`. Keep at least 6 months, default 24. Logic in a module with no screen code.
-4. Close a till session as the Python app does. The drawer count is left pending, and a supervisor or
-   manager enters it in the POS.
+4. Close a till session as the Python app does. The drawer count is left pending (`counted_cash` stays
+   NULL). A supervisor or manager then enters the count and prints the session report in the POS.
 
 ## My calls (change any)
 - Manager approval is needed for the first pairing too, not only for replacements.
@@ -59,6 +59,8 @@ app**, which runs the tills; the Rust POS is not ready to use.
 - Closing without a count (crashed till) is allowed, clearly marked and logged.
 - A session is closed only when the POS on that till is shut, since a running till is not told about the close.
 - Root does not enter drawer counts: the POS accepts them only from a supervisor or manager.
+- The tool does not print the session report. After the close, the supervisor or manager enters the count
+  and prints the report from the POS, so the printed report carries the count and who entered it.
 - The tool refuses to close a session while the POS program is running on that PC. How it detects this must
   be tested on Windows; a free database file does not prove the POS is shut.
 - The tool runs from the USB stick as one program, with nothing installed on the shop PC.
