@@ -1,0 +1,13 @@
+//! pos-admin core: sign-in by key pairing, the admin log, and the checks that tie them to the
+//! Python POS's `users.db`. No screen code lives here; the CLI and, later, the Slint window call it.
+
+pub mod admindb;
+pub mod auth;
+pub mod error;
+pub mod keyfile;
+pub mod ops;
+pub mod paths;
+pub mod usersdb;
+
+
+pub use error::{Error, Result};

@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["crates/pos-admin-core", "crates/pos-admin-cli"]
+
+[profile.release]
+lto = true
+strip = true

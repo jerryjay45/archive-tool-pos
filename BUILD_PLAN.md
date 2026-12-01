@@ -6,6 +6,7 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
 ## Ground rules
 - Cargo workspace in this repo. `pos-admin-core` (no screen code), `pos-admin-cli`, later `pos-admin-ui` (Slint).
 - Every part ships with tests before the next part starts. Parts 1 to 3 touch no live sales data until Part 3.
+- Part 1 is built (sign-in, pairing, revocation, log) and tested; Parts 2 to 5 follow in order.
 - Part 3 must pass the same cases as `tools/archive_sales.py` (10 tests) before the Python tool is retired.
 - Work arrives as numbered patches (`0001-...`), applied with `git am`, authored as Claude.
 
@@ -21,6 +22,10 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
   send it, which is why a session is closed only while the POS on that PC is shut.
 - Counts go in through `set_session_count`, which needs a supervisor or manager and writes `session_cash_log`.
   The tool never writes counts.
+- The cash count is optional. `config.db` table `settings` holds `cash_drawer_enabled` (default off) and
+  `cash_drawer_count_enabled` (default on, only meaningful while tracking is on), stored as "1" or "0".
+  The POS counts only when both are on (`core/cash_drawer.py`, `count_enabled()`).
+- A session opened while tracking was off has `float_amount` NULL: it has no cash summary and no count.
 
 ## Part 1: sign-in, pairing, revocation, log
 1. `admin.db` schema: `paired_keys` (id, label, public_key, paired_at, revoked_at, revoked_reason),
@@ -52,7 +57,16 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
 - Force close for a crashed till, marked and logged.
 - Running-program check: look for `MerchantPOS.exe` on Windows and the equivalent process name on Linux.
   Needs a manual test on a real Windows PC; the plan includes a checklist for that.
-- The tool tells the user: enter the count and print the report from the POS (supervisor or manager).
+- Count rules, read from the same settings as the POS, so the tool never says a count is pending when the shop
+  does not use one:
+  | Shop setting | Session | After the close the tool says |
+  |---|---|---|
+  | tracking on, count on | `float_amount` set | count pending: a supervisor or manager enters it in the POS, then prints the report |
+  | tracking on, count off | `float_amount` set | closed; nothing pending; print the report from the POS |
+  | tracking off | `float_amount` NULL | closed; no cash figures exist; print the report from the POS |
+  | tracking on, count on | `float_amount` NULL (opened while tracking was off) | closed; this session was not tracked, so no count is expected |
+  The `sessions` list shows the same state for each open session before it is closed.
+- The tool never prints the report and never enters a count.
 
 ## Part 5: Slint window
 Status, Open sessions, Preview, Archive, Find/Restore, Backup, Keys. Calls the same core as the CLI.
