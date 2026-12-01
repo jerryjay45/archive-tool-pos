@@ -3,10 +3,13 @@
 
 pub mod admindb;
 pub mod auth;
+pub mod backup;
 pub mod error;
 pub mod keyfile;
 pub mod ops;
 pub mod paths;
+pub mod sales;
+pub mod session;
 pub mod usersdb;
 
 

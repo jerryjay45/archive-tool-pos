@@ -1,10 +1,12 @@
-//! pos-admin command line. Part 1: make a key, pair it with a shop, sign in, cancel a lost stick, read the log.
+//! pos-admin command line. Part 1: keys, pairing, sign-in, cancelling a lost stick, the log.
+//! Part 2: status, preview, find, backup (all read-only on the shop's data).
 
-use pos_admin_core::admindb::AdminDb;
-use pos_admin_core::auth::{self, SignedIn};
+use pos_admin_core::backup::DEFAULT_KEEP;
 use pos_admin_core::keyfile::KeyFile;
 use pos_admin_core::ops::{pair_key, revoke_key};
 use pos_admin_core::paths::DataDir;
+use pos_admin_core::sales::{Location, DEFAULT_KEEP_MONTHS};
+use pos_admin_core::session::Session;
 use pos_admin_core::Error;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -22,10 +24,16 @@ COMMANDS
   list-keys                       Show the keys paired with this shop.
   log [--limit N]                 Show the latest actions.
   whoami                          Sign in with this stick and say who it is.
+  status                          What is in the live sales file and the archives.
+  preview [--keep-months N]       What an archive run WOULD move (changes nothing). Default 24, at least 6.
+  find NUMBER                     Look a receipt up, live or archived (for example T01-0042).
+  backup [--to DIR] [--keep N]    Copy every database file, check the copies, keep the newest N (default 10).
 
 OPTIONS
   --data DIR   The shop's data folder (default: MERCHANTPOS_HOME/data, or C:\\MerchantPOS\\data on Windows)
   --key FILE   The key file (default: pos-admin.key next to this program)
+
+status, preview, find, backup, list-keys, log and whoami sign in with the stick first (and ask for its PIN if it has one).
 ";
 
 struct Opts {
@@ -34,6 +42,9 @@ struct Opts {
     label: Option<String>,
     reason: Option<String>,
     limit: u32,
+    keep_months: u32,
+    keep: usize,
+    to: Option<PathBuf>,
     pin: bool,
     positional: Vec<String>,
 }
@@ -52,6 +63,9 @@ fn parse(args: &[String]) -> Result<Opts, String> {
         label: None,
         reason: None,
         limit: 30,
+        keep_months: DEFAULT_KEEP_MONTHS,
+        keep: DEFAULT_KEEP,
+        to: None,
         pin: false,
         positional: vec![],
     };
@@ -64,6 +78,9 @@ fn parse(args: &[String]) -> Result<Opts, String> {
             "--label" => o.label = Some(value("--label")?),
             "--reason" => o.reason = Some(value("--reason")?),
             "--limit" => o.limit = value("--limit")?.parse().map_err(|_| "--limit must be a number".to_string())?,
+            "--keep-months" => o.keep_months = value("--keep-months")?.parse().map_err(|_| "--keep-months must be a number".to_string())?,
+            "--keep" => o.keep = value("--keep")?.parse().map_err(|_| "--keep must be a number".to_string())?,
+            "--to" => o.to = Some(PathBuf::from(value("--to")?)),
             "--pin" => o.pin = true,
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             s => o.positional.push(s.to_string()),
@@ -87,7 +104,7 @@ fn load_key(o: &Opts) -> Result<KeyFile, Error> {
 }
 
 /// Load the key, ask for the PIN if it has one (three tries), and sign in.
-fn sign_in(o: &Opts) -> Result<(AdminDb, SignedIn), Error> {
+fn sign_in(o: &Opts) -> Result<Session, Error> {
     let key = load_key(o)?;
     let sk = if key.is_locked() {
         let mut tries = 0;
@@ -104,9 +121,11 @@ fn sign_in(o: &Opts) -> Result<(AdminDb, SignedIn), Error> {
     } else {
         key.unlock(None)?
     };
-    let admin = AdminDb::open(&o.data)?;
-    let me = auth::sign_in(&admin, &sk)?;
-    Ok((admin, me))
+    Session::start(o.data.clone(), &sk)
+}
+
+fn mb(bytes: u64) -> f64 {
+    bytes as f64 / 1_048_576.0
 }
 
 fn run(cmd: &str, o: &Opts) -> Result<(), Error> {
@@ -153,9 +172,9 @@ fn run(cmd: &str, o: &Opts) -> Result<(), Error> {
             Ok(())
         }
         "list-keys" => {
-            let (admin, _) = sign_in(o)?;
+            let session = sign_in(o)?;
             println!("{:<4} {:<24} {:<20} {:<12} {}", "ID", "LABEL", "PAIRED", "APPROVED BY", "STATE");
-            for k in admin.list_keys()? {
+            for k in session.list_keys()? {
                 let state = match (&k.revoked_at, &k.revoked_reason) {
                     (Some(at), Some(why)) => format!("cancelled {at} ({why})"),
                     (Some(at), None) => format!("cancelled {at}"),
@@ -166,8 +185,8 @@ fn run(cmd: &str, o: &Opts) -> Result<(), Error> {
             Ok(())
         }
         "log" => {
-            let (admin, _) = sign_in(o)?;
-            for e in admin.recent_log(o.limit)? {
+            let session = sign_in(o)?;
+            for e in session.log_entries(o.limit)? {
                 println!(
                     "{}  {:<8} {:<4} {}{}{}",
                     e.at,
@@ -181,8 +200,107 @@ fn run(cmd: &str, o: &Opts) -> Result<(), Error> {
             Ok(())
         }
         "whoami" => {
-            let (_, me) = sign_in(o)?;
+            let session = sign_in(o)?;
+            let me = session.who();
             println!("Signed in as '{}' (key id {}).", me.label, me.key_id);
+            Ok(())
+        }
+        "status" => {
+            let st = sign_in(o)?.status()?;
+            println!("Live sales file: {}  ({:.0} MB)", st.checkout_path.display(), mb(st.checkout_bytes));
+            println!(
+                "  {} receipts, {} lines, from {} to {}",
+                st.receipts,
+                st.items,
+                st.first.as_deref().unwrap_or("-"),
+                st.last.as_deref().unwrap_or("-")
+            );
+            for r in &st.recent_runs {
+                println!("  last runs: {}  {:<8} {}  {} receipts  ${:.2}", r.run_at, r.kind, r.archive_file, r.receipts, r.total);
+            }
+            if st.open_sessions > 0 {
+                println!("  {} till session{} still open", st.open_sessions, if st.open_sessions == 1 { " is" } else { "s are" });
+            }
+            if st.archives.is_empty() {
+                println!("\nNo archives yet.");
+            } else {
+                println!("\nArchives:");
+                for a in &st.archives {
+                    match &a.problem {
+                        Some(p) => println!("  {:<18} {:7.0} MB   COULD NOT BE READ: {p}", a.file, mb(a.bytes)),
+                        None => println!(
+                            "  {:<18} {:7.0} MB   {} receipts, {} to {}",
+                            a.file,
+                            mb(a.bytes),
+                            a.receipts,
+                            a.first.as_deref().unwrap_or("-"),
+                            a.last.as_deref().unwrap_or("-")
+                        ),
+                    }
+                }
+            }
+            Ok(())
+        }
+        "preview" => {
+            let p = sign_in(o)?.preview(o.keep_months)?;
+            println!("Keeping the last {} months in the live file (receipts before {} can move).", p.keep_months, p.cutoff);
+            if p.years.is_empty() {
+                println!("Nothing to archive.");
+                return Ok(());
+            }
+            for y in &p.years {
+                println!(
+                    "  {}: {:>9} receipts  {:>10} lines  ${:>14.2}  ({} to {})",
+                    y.year,
+                    y.receipts,
+                    y.items,
+                    y.money,
+                    &y.first[..10.min(y.first.len())],
+                    &y.last[..10.min(y.last.len())]
+                );
+            }
+            println!(
+                "  total: {} receipts, {} lines - about {:.0} MB of the {:.0} MB file",
+                p.total_receipts,
+                p.total_items,
+                mb(p.approx_bytes()),
+                mb(p.live_bytes)
+            );
+            println!("\nNothing has been changed.");
+            Ok(())
+        }
+        "find" => {
+            let number = o.positional.first().ok_or_else(|| Error::Invalid("find needs a receipt number: pos-admin find T01-0042".into()))?;
+            let f = sign_in(o)?.find(number)?;
+            let place = match &f.location {
+                Location::Live => "the live file".to_string(),
+                Location::Archive(n) => n.clone(),
+            };
+            println!("{} is in {place}", f.number);
+            println!(
+                "  {}  status {}  {}  total ${:.2}  (subtotal {:.2}, GCT {:.2}, discount {:.2})",
+                f.created_at, f.status, f.payment_method, f.total, f.subtotal, f.gct_amount, f.discount_amount
+            );
+            for it in &f.items {
+                println!("    {:>4} x {:<40} ${:>10.2}", it.quantity, it.name, it.line_total);
+            }
+            for r in &f.refunds {
+                println!("    refund ({}) {}  ${:.2}  {}", r.refund_type, r.created_at, r.amount, r.reason);
+            }
+            Ok(())
+        }
+        "backup" => {
+            let r = sign_in(o)?.backup(o.to.as_deref(), o.keep)?;
+            println!("Backup made in {}", r.dir.display());
+            for f in &r.files {
+                match f.receipts {
+                    Some(n) => println!("  {:<14} {:7.1} MB  checked ok, {n} receipts", f.name, mb(f.bytes)),
+                    None => println!("  {:<14} {:7.1} MB  checked ok", f.name, mb(f.bytes)),
+                }
+            }
+            if !r.pruned.is_empty() {
+                println!("Removed {} old backup{}: {}", r.pruned.len(), if r.pruned.len() == 1 { "" } else { "s" }, r.pruned.join(", "));
+            }
             Ok(())
         }
         other => Err(Error::Invalid(format!("unknown command '{other}'\n\n{USAGE}"))),

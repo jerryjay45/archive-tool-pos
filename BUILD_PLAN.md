@@ -6,7 +6,7 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
 ## Ground rules
 - Cargo workspace in this repo. `pos-admin-core` (no screen code), `pos-admin-cli`, later `pos-admin-ui` (Slint).
 - Every part ships with tests before the next part starts. Parts 1 to 3 touch no live sales data until Part 3.
-- Part 1 is built (sign-in, pairing, revocation, log) and tested; Parts 2 to 5 follow in order.
+- Parts 1 and 2 are built and tested (Part 1: sign-in, pairing, revocation, log; Part 2: status, preview, find, backup). Parts 3 to 5 follow in order.
 - Part 3 must pass the same cases as `tools/archive_sales.py` (10 tests) before the Python tool is retired.
 - Work arrives as numbered patches (`0001-...`), applied with `git am`, authored as Claude.
 
@@ -37,10 +37,21 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
 5. Tests: wrong manager password, supervisor password refused for pairing, revoked key refused, wrong PIN,
    tampered signature, every action logged.
 
-## Part 2: status, preview, find, backup (read-only on live data)
-- Data folder: `MERCHANTPOS_HOME`, else `C:\MerchantPOS\data`, or a folder picked by the user.
-- `status`, `preview`, `find`, `backup` (copy plus `PRAGMA integrity_check`, keep last 3).
-- Read-only database connections; a test proves nothing is written.
+## Part 2: status, preview, find, backup (read-only on live data) - built
+- Data folder: `MERCHANTPOS_HOME`, else `C:\MerchantPOS\data`, or a folder picked with `--data`.
+- `status`: live file size, receipts, lines, date range, last archive runs, the archive files (a damaged one is
+  reported, not hidden), and how many till sessions are still open.
+- `preview [--keep-months N]`: what an archive run would move, per year. Same rules as `tools/archive_sales.py`
+  (each terminal keeps its newest receipt, a receipt with a refund on or after the cutoff stays, at least 6 months
+  kept, default 24). Checked against the Python tool on 30,000 random receipts at 6, 12 and 24 months: identical.
+- `find NUMBER`: live file first, then each `archive/sales_<year>.db`, read-only.
+- `backup [--to DIR] [--keep N]`: SQLite online backup of every database file that exists (consistent even if a
+  till has it open), each copy integrity-checked and counted. Default folder `<data>/admin-backups/backup_<time>/`,
+  newest 10 kept. A failed backup is removed and nothing old is pruned. Only folders named `backup_YYYYMMDD_HHMMSS`
+  are ever pruned.
+- Every one of these needs a signed-in stick and is written to the admin log, including failures.
+- Read-only is tested: file bytes and the folder listing are unchanged, and it works while a till has an
+  uncommitted sale open.
 
 ## Part 3: archive and restore
 - Port `archive_sales.py`: same yearly archive files, `archive_log`, summary tables, 6-month minimum

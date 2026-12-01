@@ -15,6 +15,7 @@ pub enum Error {
     KeyNotFound(i64),
     AlreadyRevoked(i64),
     BadSignature,
+    ReceiptNotFound(String),
     Invalid(String),
 }
 
@@ -35,6 +36,7 @@ impl fmt::Display for Error {
             Error::KeyNotFound(id) => write!(f, "no paired key with id {id}"),
             Error::AlreadyRevoked(id) => write!(f, "key {id} is already cancelled"),
             Error::BadSignature => write!(f, "the signature did not match"),
+            Error::ReceiptNotFound(n) => write!(f, "no receipt {n} in the live file or the archives"),
             Error::Invalid(why) => write!(f, "{why}"),
         }
     }
