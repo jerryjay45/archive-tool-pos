@@ -11,12 +11,13 @@ What it does today:
 | `preview` | What an archive run **would** move | No |
 | `find` | Look up one receipt, live or archived | No |
 | `backup` | Copy every database file and check the copies | No (it only writes the copies) |
+| `sessions` | List the open till sessions and what each needs after it is closed | No |
+| `close-session` | Close one till session (without a drawer count) | **Yes** |
 | `archive` | Move old sales into yearly archive files | **Yes** |
 | `restore` | Bring one archived receipt back (for a late refund) | **Yes** |
 | `init-key`, `pair`, `revoke`, `list-keys`, `log`, `whoami` | Manage the sticks that may use the tool | Admin records only |
 
-Not built yet: closing a till session from the tool, a check that the POS program is running, and a window
-(everything is typed commands for now). See `BUILD_PLAN.md`.
+Not built yet: a window (everything is typed commands for now). See `BUILD_PLAN.md`.
 
 ---
 
@@ -204,6 +205,54 @@ T01-0042 is in sales_2024.db
 its lines and refunds) back into the live file, takes it out of the summary tables so nothing is counted twice, and
 removes it from the archive file. The POS can then refund it as normal. The next `archive` will move it again.
 
+## 7a. Closing a till session
+
+Archiving needs every till session closed. A supervisor normally ends the shift in the POS. When that cannot be done
+(a cashier went home without ending the shift, or a till has died) the tool can close it:
+
+```
+pos-admin sessions
+pos-admin close-session 7
+```
+
+`sessions` lists what is open and whether the POS is running on this PC:
+
+```
+The POS is not running on this PC.
+
+ID   SESSION    CASHIER              AGE      TILLS       RECEIPTS        SALES  AFTER IT IS CLOSED
+3    C03-0001   JOE CASHIER          3d 0h    T01                1        10.00  not tracked, no count
+2    C02-0002   MARY CASHIER         1h 30m   T01,T02            3        50.50  count pending after close
+```
+
+`close-session` shows the session and asks you to type `CLOSE`. It does what the POS does when a supervisor closes
+a session from Reports: the session is marked closed, the closing time is set and the session's sales total (completed
+receipts only) is stored. "Closed by" is left empty because the person is the stick, which is recorded in `log`.
+
+**It refuses while the POS is running on this PC** (it looks for `MerchantPOS.exe`, which is also the name when the
+Windows build runs under Wine, and for `MerchantPOS`; add others with `--pos-process NAME`). It also refuses if
+`users.db` or `checkout.db` is open in another program. The reason: the POS only learns that its session was closed
+through its own window, so a cashier still selling would be selling on a closed session.
+
+**What is left to do after the close** follows the shop's Cash Drawer settings, and the tool says which applies:
+
+| Shop setting | Session | After the close |
+|---|---|---|
+| tracking on, count on | has a float | **Count pending**: a supervisor or manager enters the drawer count from the Cash button in Reports in the POS, then prints the session report |
+| tracking on, count off | has a float | nothing pending; print the report from the POS if needed |
+| tracking off | no float | no cash figures exist; print the report from the POS if needed |
+| tracking on | no float (opened while tracking was off) | not tracked, so no count is expected |
+
+The tool never enters a count and never prints the report: those are done in the POS by a supervisor or manager.
+
+`--force` is for a till that has crashed and left the program or its files open: it skips the two checks above, asks
+you to type `FORCE`, and the log marks the close as forced. Do not use it while a cashier is selling.
+
+The check only sees programs on the PC where the tool runs. For a till on another PC, only the "file is open" check
+helps, so make sure every till is closed first. The check has been tested against a stand-in program with the same
+name on Linux and against the output formats of Windows' `tasklist`, but not yet on a real Windows PC (see
+`BUILD_PLAN.md`, Part 4, for the 2-minute check).
+
 ## 8. Lost or retired sticks
 
 If a stick is lost, cancel its key from any PC that has a manager:
@@ -235,7 +284,10 @@ A refused or failed attempt shows `FAIL` in place of `ok`.
 | Message | What to do |
 |---|---|
 | `the sales file is in use` | A till (or a report or backup program) has the sales file open. Close the POS on every till and try again. |
-| `N till sessions are still open` | A shift is still open. Close it in the POS (count the drawer), then try again. |
+| `N till sessions are still open` | A shift is still open. Close it in the POS, or with `pos-admin close-session ID` (see 7a), then try again. |
+| `the POS is running on this PC` | Close the POS on this PC. Use `--force` only for a till that has crashed. |
+| `users.db is open in another program` (or `checkout.db`) | A till has the file open. Close the POS on every till. `--force` only for a crashed till. |
+| `there is no till session with id N` / `session N is already closed` | Run `pos-admin sessions` for the open ones. |
 | `keeping N months is too small` | `--keep-months` must be 6 or more. |
 | `the copy does not match the original` | The tool stopped before removing anything for that year. Keep the safety copy, note the message, and call whoever maintains the tool. |
 | `that is not a manager password` | The manager password was wrong. |
@@ -259,11 +311,15 @@ tables, so they can be mixed: an archive made by one can be searched, restored f
 POS_PY_REPO=/path/to/POS-Second-time python3 scripts/crosscheck.py
 ```
 
+`scripts/crosscheck_sessions.py` does the same for closing a session: the POS's own `close_session` and
+`pos-admin close-session` must write identical session rows under each cash drawer setting.
+
 ## 11. For developers
 
 ```
 cargo test                      # all tests
 cargo test -p pos-admin-core --test part3    # archive and restore only
+cargo test -p pos-admin-core --test part4    # till sessions and the running-POS check
 ```
 
 - `crates/pos-admin-core`: all the logic (no screen code). Everything goes through `Session`, which checks the key

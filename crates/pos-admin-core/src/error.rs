@@ -22,6 +22,12 @@ pub enum Error {
     OpenSessions(i64),
     /// A copy made for an archive or restore did not match the original; nothing was removed.
     CopyMismatch(String),
+    /// The POS program is running on this PC (names and process ids).
+    PosRunning(String),
+    /// A POS database file is held open by another program (a till).
+    DataFileInUse(String),
+    SessionNotFound(i64),
+    SessionAlreadyClosed(i64),
     Invalid(String),
 }
 
@@ -53,6 +59,16 @@ impl fmt::Display for Error {
                 if *n == 1 { " is" } else { "s are" }
             ),
             Error::CopyMismatch(what) => write!(f, "the copy does not match the original ({what}); nothing was removed from the live file"),
+            Error::PosRunning(who) => write!(
+                f,
+                "the POS is running on this PC ({who}). Close it first, or use --force if that till has crashed"
+            ),
+            Error::DataFileInUse(name) => write!(
+                f,
+                "{name} is open in another program (a till). Close the POS on every till first, or use --force if a till has crashed"
+            ),
+            Error::SessionNotFound(id) => write!(f, "there is no till session with id {id}"),
+            Error::SessionAlreadyClosed(id) => write!(f, "session {id} is already closed"),
             Error::Invalid(why) => write!(f, "{why}"),
         }
     }

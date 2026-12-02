@@ -6,7 +6,7 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
 ## Ground rules
 - Cargo workspace in this repo. `pos-admin-core` (no screen code), `pos-admin-cli`, later `pos-admin-ui` (Slint).
 - Every part ships with tests before the next part starts. Parts 1 and 2 touch no live sales data; Part 3 is the first that does.
-- Parts 1 to 3 are built and tested (Part 1: sign-in, pairing, revocation, log; Part 2: status, preview, find, backup; Part 3: archive, restore). Parts 4 and 5 follow in order.
+- Parts 1 to 4 are built and tested (Part 1: sign-in, pairing, revocation, log; Part 2: status, preview, find, backup; Part 3: archive, restore; Part 4: sessions, close-session). Part 5 (the window) is next.
 - Part 3 must pass the same cases as `tools/archive_sales.py` (10 tests) before the Python tool is retired.
 - Work arrives as numbered patches (`0001-...`), applied with `git am`, authored as Claude.
 
@@ -69,13 +69,21 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
 - Not done: refunds are not blocked on archived receipts by the POS itself; the rule is that the 6-month
   minimum keeps anything refundable in the live file, and `restore` handles a late exception.
 
-## Part 4: close a till session
-- `sessions` command lists open sessions with till (terminal), cashier and age.
-- `close-session <id>`: refuses if the POS process is running; otherwise performs the Python close with
-  `closed_by` empty and logs the key in `admin.db`. Count stays pending.
-- Force close for a crashed till, marked and logged.
-- Running-program check: look for `MerchantPOS.exe` on Windows and the equivalent process name on Linux.
-  Needs a manual test on a real Windows PC; the plan includes a checklist for that.
+## Part 4: close a till session - built
+- `sessions` lists open sessions with cashier, the POS's session number (C02-0007), age, tills used (receipt number
+  prefixes), receipts, completed sales, and what will be left to do after closing. It also says whether the POS is
+  running on this PC.
+- `close-session <id>` does the POS's own close (status, closing time, completed-sales total) with `closed_by`
+  empty and logs the stick in `admin.db`. Checked row for row against the POS's real `close_session` under each cash
+  setting (`scripts/crosscheck_sessions.py`).
+- Refuses while the POS is running on this PC and while `users.db` or `checkout.db` is held open (an exclusive-lock
+  test; it was checked that a POS's idle WAL connection is detected). `--force` skips both for a crashed till, needs
+  a typed `FORCE`, and is marked in the log.
+- Running-program check: process name `MerchantPOS.exe` (confirmed from a process listing of the Windows build
+  running on Linux) and `MerchantPOS`; `--pos-process` adds names. Linux reads `/proc` (name or first argument, so a
+  Wine process is found), Windows uses `tasklist`, other Unix uses `ps`. Tested with a stand-in program of the same
+  name and with sample outputs of each; **not yet run on a real Windows PC**. Manual check there: start the POS,
+  run `pos-admin sessions` (it must say the POS is running), close the POS, run it again (it must say not running).
 - Count rules, read from the same settings as the POS, so the tool never says a count is pending when the shop
   does not use one:
   | Shop setting | Session | After the close the tool says |
@@ -95,5 +103,6 @@ Single executable that runs from the USB stick. Windows build first, built and t
 Code signing is advised, since an unsigned tool that deletes sales is likely to be flagged.
 
 ## Open items
-- Exact process name and install path of the Windows POS build (check `build_windows.sh`).
-- Where the Windows build keeps the data folder when `MERCHANTPOS_HOME` is unset.
+- Run the Part 4 manual check on a real Windows PC (see Part 4).
+- Windows data folder: the POS uses `C:\MerchantPOS\data` for installed builds when `MERCHANTPOS_HOME` is unset, which is
+  the tool's default; a portable build keeps its data beside the program, so point the tool at it with `--data`.

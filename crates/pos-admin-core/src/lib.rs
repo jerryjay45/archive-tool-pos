@@ -9,8 +9,10 @@ pub mod error;
 pub mod keyfile;
 pub mod ops;
 pub mod paths;
+pub mod procs;
 pub mod sales;
 pub mod session;
+pub mod tills;
 pub mod usersdb;
 
 

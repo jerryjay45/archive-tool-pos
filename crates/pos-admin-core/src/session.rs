@@ -8,6 +8,7 @@ use crate::backup::{self, BackupResult};
 use crate::error::Result;
 use crate::paths::DataDir;
 use crate::sales::{self, Found, Preview, Status};
+use crate::tills::{self, CloseOptions, Closed, TillSession};
 use ed25519_dalek::SigningKey;
 use std::path::Path;
 
@@ -109,6 +110,22 @@ impl Session {
             number.trim(),
             || archive::restore(&self.data, number),
             |r| format!("restored from {}", r.from_file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+        )
+    }
+    /// The till sessions that are open now, with what each one will need after it is closed.
+    pub fn sessions(&self) -> Result<Vec<TillSession>> {
+        self.logged("sessions", "", || tills::open_sessions(&self.data), |v| format!("{} open", v.len()))
+    }
+
+    /// Close one open till session (the POS's own close, without a drawer count). The caller must have shown the
+    /// session and had it confirmed. Refused while the POS is running unless `opts.force` is set; a forced close
+    /// is marked as such in the log.
+    pub fn close_session(&self, id: i64, opts: &CloseOptions) -> Result<Closed> {
+        self.logged(
+            if opts.force { "close-session (forced)" } else { "close-session" },
+            &format!("session {id}"),
+            || tills::close_session(&self.data, id, opts),
+            |c| format!("{} ({}) closed, sales {:.2}; {}", c.session.label, c.session.cashier, c.total_sales, c.after_close.short()),
         )
     }
 }

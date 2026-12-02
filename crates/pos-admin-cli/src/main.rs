@@ -7,7 +7,9 @@ use pos_admin_core::keyfile::KeyFile;
 use pos_admin_core::ops::{pair_key, revoke_key};
 use pos_admin_core::paths::DataDir;
 use pos_admin_core::sales::{Location, DEFAULT_KEEP_MONTHS};
+use pos_admin_core::procs;
 use pos_admin_core::session::Session;
+use pos_admin_core::tills::{age_text, CloseOptions};
 use pos_admin_core::Error;
 use std::io::Write;
 use std::path::PathBuf;
@@ -32,10 +34,14 @@ COMMANDS
   backup [--to DIR] [--keep N]    Copy every database file, check the copies, keep the newest N (default 10).
   archive [--keep-months N]       Move old sales into archive/sales_<year>.db. Shows the preview, then asks you to type ARCHIVE.
   restore NUMBER                  Bring one archived receipt back (a late refund). Asks you to type RESTORE.
+  sessions                        List the open till sessions and what each needs after it is closed.
+  close-session ID [--force]      Close one till session (no drawer count; that is done in the POS afterwards).
+                                  Refused while the POS is running. --force is for a till that has crashed.
 
 OPTIONS
   --data DIR   The shop's data folder (default: MERCHANTPOS_HOME/data, or C:\\MerchantPOS\\data on Windows)
   --key FILE   The key file (default: pos-admin.key next to this program)
+  --pos-process NAME   Also treat this program name as the POS (can be repeated); MerchantPOS.exe and MerchantPOS always count.
 
 Every command except init-key, pair and revoke signs in with the stick first (and asks for its PIN if it has one).
 archive and restore need the POS closed on every till and every till session closed. Both make a safety copy first.
@@ -51,6 +57,8 @@ struct Opts {
     keep: usize,
     to: Option<PathBuf>,
     pin: bool,
+    force: bool,
+    pos_process: Vec<String>,
     positional: Vec<String>,
 }
 
@@ -72,6 +80,8 @@ fn parse(args: &[String]) -> Result<Opts, String> {
         keep: DEFAULT_KEEP,
         to: None,
         pin: false,
+        force: false,
+        pos_process: vec![],
         positional: vec![],
     };
     let mut it = args.iter();
@@ -87,6 +97,8 @@ fn parse(args: &[String]) -> Result<Opts, String> {
             "--keep" => o.keep = value("--keep")?.parse().map_err(|_| "--keep must be a number".to_string())?,
             "--to" => o.to = Some(PathBuf::from(value("--to")?)),
             "--pin" => o.pin = true,
+            "--force" => o.force = true,
+            "--pos-process" => o.pos_process.push(value("--pos-process")?),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             s => o.positional.push(s.to_string()),
         }
@@ -289,6 +301,85 @@ fn run(cmd: &str, o: &Opts) -> Result<(), Error> {
             } else {
                 println!("\nNothing has been changed.");
             }
+            Ok(())
+        }
+        "sessions" => {
+            let session = sign_in(o)?;
+            let list = session.sessions()?;
+            let running = procs::find_pos(&o.pos_process).unwrap_or_default();
+            if running.is_empty() {
+                println!("The POS is not running on this PC.");
+            } else {
+                println!("The POS is running on this PC: {}", procs::describe(&running));
+            }
+            if list.is_empty() {
+                println!("\nNo till sessions are open.");
+                return Ok(());
+            }
+            println!(
+                "\n{:<4} {:<10} {:<20} {:<8} {:<10} {:>8} {:>12}  {}",
+                "ID", "SESSION", "CASHIER", "AGE", "TILLS", "RECEIPTS", "SALES", "AFTER IT IS CLOSED"
+            );
+            for s in &list {
+                println!(
+                    "{:<4} {:<10} {:<20} {:<8} {:<10} {:>8} {:>12.2}  {}",
+                    s.id,
+                    s.label,
+                    s.cashier,
+                    age_text(s.age_minutes),
+                    s.terminals.join(","),
+                    s.receipts,
+                    s.sales_total,
+                    s.after_close.short()
+                );
+            }
+            Ok(())
+        }
+        "close-session" => {
+            let id: i64 = o
+                .positional
+                .first()
+                .and_then(|s| s.parse().ok())
+                .ok_or_else(|| Error::Invalid("close-session needs the session id (see 'sessions'): pos-admin close-session ID".into()))?;
+            let session = sign_in(o)?;
+            let s = session
+                .sessions()?
+                .into_iter()
+                .find(|s| s.id == id)
+                .ok_or_else(|| Error::Invalid(format!("session {id} is not open (see 'sessions')")))?;
+            println!(
+                "Session {} (id {}): {}, open {}, {} receipt{}, sales ${:.2}",
+                s.label,
+                s.id,
+                s.cashier,
+                age_text(s.age_minutes),
+                s.receipts,
+                if s.receipts == 1 { "" } else { "s" },
+                s.sales_total
+            );
+            println!("After it is closed: {}", s.after_close.short());
+            if !o.force {
+                // say so before asking for a confirmation that could not be acted on
+                let running = procs::find_pos(&o.pos_process)?;
+                if !running.is_empty() {
+                    return Err(Error::PosRunning(procs::describe(&running)));
+                }
+            }
+            let (prompt, word) = if o.force {
+                println!("\nFORCED: the checks for a running POS and open files are skipped. Use this only for a till that has crashed;");
+                println!("a cashier who is still selling on this session would be selling on a closed one.");
+                ("Type FORCE to close it anyway: ", "FORCE")
+            } else {
+                ("\nType CLOSE to close this session: ", "CLOSE")
+            };
+            if !confirm(prompt, word)? {
+                println!("Cancelled. Nothing was changed.");
+                return Ok(());
+            }
+            let opts = CloseOptions { force: o.force, extra_process_names: o.pos_process.clone() };
+            let done = session.close_session(id, &opts)?;
+            println!("\nClosed {} (sales ${:.2}).", done.session.label, done.total_sales);
+            println!("{}", done.after_close.advice());
             Ok(())
         }
         "archive" => {
