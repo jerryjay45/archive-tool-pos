@@ -42,7 +42,7 @@ pub fn is_backup_dir_name(name: &str) -> bool {
         && b[16..].iter().all(u8::is_ascii_digit)
 }
 
-fn stamp() -> Result<String> {
+pub(crate) fn stamp() -> Result<String> {
     let c = Connection::open_in_memory()?;
     Ok(c.query_row("SELECT strftime('%Y%m%d_%H%M%S', 'now', 'localtime')", [], |r| r.get(0))?)
 }
@@ -55,7 +55,9 @@ fn copy_one(src: &Path, dest: &Path) -> Result<BackupFile> {
         let b = rusqlite::backup::Backup::new(&from, &mut to)?;
         b.run_to_completion(256, Duration::from_millis(5), None)?;
     }
-    let copy = open_ro(dest)?;
+    // The copy is the tool's own file, so check it through a normal connection: a read-only one cannot
+    // validate an FTS5 search index (the POS's products.db has one) and reports a false failure.
+    let copy = rusqlite::Connection::open(dest)?;
     let verdict: String = copy.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
     let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     if verdict != "ok" {

@@ -2,6 +2,7 @@
 //! Python POS's `users.db`. No screen code lives here; the CLI and, later, the Slint window call it.
 
 pub mod admindb;
+pub mod archive;
 pub mod auth;
 pub mod backup;
 pub mod error;

@@ -1,5 +1,6 @@
 //! pos-admin command line. Part 1: keys, pairing, sign-in, cancelling a lost stick, the log.
 //! Part 2: status, preview, find, backup (all read-only on the shop's data).
+//! Part 3: archive and restore (the only commands that change sales data; each asks for a typed confirmation).
 
 use pos_admin_core::backup::DEFAULT_KEEP;
 use pos_admin_core::keyfile::KeyFile;
@@ -8,6 +9,7 @@ use pos_admin_core::paths::DataDir;
 use pos_admin_core::sales::{Location, DEFAULT_KEEP_MONTHS};
 use pos_admin_core::session::Session;
 use pos_admin_core::Error;
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -28,12 +30,15 @@ COMMANDS
   preview [--keep-months N]       What an archive run WOULD move (changes nothing). Default 24, at least 6.
   find NUMBER                     Look a receipt up, live or archived (for example T01-0042).
   backup [--to DIR] [--keep N]    Copy every database file, check the copies, keep the newest N (default 10).
+  archive [--keep-months N]       Move old sales into archive/sales_<year>.db. Shows the preview, then asks you to type ARCHIVE.
+  restore NUMBER                  Bring one archived receipt back (a late refund). Asks you to type RESTORE.
 
 OPTIONS
   --data DIR   The shop's data folder (default: MERCHANTPOS_HOME/data, or C:\\MerchantPOS\\data on Windows)
   --key FILE   The key file (default: pos-admin.key next to this program)
 
-status, preview, find, backup, list-keys, log and whoami sign in with the stick first (and ask for its PIN if it has one).
+Every command except init-key, pair and revoke signs in with the stick first (and asks for its PIN if it has one).
+archive and restore need the POS closed on every till and every till session closed. Both make a safety copy first.
 ";
 
 struct Opts {
@@ -122,6 +127,41 @@ fn sign_in(o: &Opts) -> Result<Session, Error> {
         key.unlock(None)?
     };
     Session::start(o.data.clone(), &sk)
+}
+
+/// Show a prompt and return true only if the person typed exactly `word`.
+fn confirm(prompt: &str, word: &str) -> Result<bool, Error> {
+    print!("{prompt}");
+    std::io::stdout().flush()?;
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    Ok(line.trim() == word)
+}
+
+fn print_preview(p: &pos_admin_core::sales::Preview) {
+    println!("Keeping the last {} months in the live file (receipts before {} can move).", p.keep_months, p.cutoff);
+    if p.years.is_empty() {
+        println!("Nothing to archive.");
+        return;
+    }
+    for y in &p.years {
+        println!(
+            "  {}: {:>9} receipts  {:>10} lines  ${:>14.2}  ({} to {})",
+            y.year,
+            y.receipts,
+            y.items,
+            y.money,
+            &y.first[..10.min(y.first.len())],
+            &y.last[..10.min(y.last.len())]
+        );
+    }
+    println!(
+        "  total: {} receipts, {} lines - about {:.0} MB of the {:.0} MB file",
+        p.total_receipts,
+        p.total_items,
+        mb(p.approx_bytes()),
+        mb(p.live_bytes)
+    );
 }
 
 fn mb(bytes: u64) -> f64 {
@@ -243,30 +283,55 @@ fn run(cmd: &str, o: &Opts) -> Result<(), Error> {
         }
         "preview" => {
             let p = sign_in(o)?.preview(o.keep_months)?;
-            println!("Keeping the last {} months in the live file (receipts before {} can move).", p.keep_months, p.cutoff);
+            print_preview(&p);
+            if !p.years.is_empty() {
+                println!("\nNothing has been changed. To go ahead, close the POS everywhere and run:  pos-admin archive");
+            } else {
+                println!("\nNothing has been changed.");
+            }
+            Ok(())
+        }
+        "archive" => {
+            let session = sign_in(o)?;
+            let p = session.preview(o.keep_months)?;
+            print_preview(&p);
             if p.years.is_empty() {
-                println!("Nothing to archive.");
                 return Ok(());
             }
-            for y in &p.years {
-                println!(
-                    "  {}: {:>9} receipts  {:>10} lines  ${:>14.2}  ({} to {})",
-                    y.year,
-                    y.receipts,
-                    y.items,
-                    y.money,
-                    &y.first[..10.min(y.first.len())],
-                    &y.last[..10.min(y.last.len())]
-                );
+            if !confirm("\nType ARCHIVE to move these receipts out of the live file: ", "ARCHIVE")? {
+                println!("Cancelled. Nothing was changed.");
+                return Ok(());
             }
-            println!(
-                "  total: {} receipts, {} lines - about {:.0} MB of the {:.0} MB file",
-                p.total_receipts,
-                p.total_items,
-                mb(p.approx_bytes()),
-                mb(p.live_bytes)
-            );
-            println!("\nNothing has been changed.");
+            let r = session.archive(o.keep_months)?;
+            if let Some(b) = &r.backup {
+                println!("\nSafety copy: {}", b.display());
+            }
+            for y in &r.years {
+                println!("  {}: moved {} receipts ({} lines, ${:.2}) to {}", y.year, y.receipts, y.items, y.money, y.file.display());
+            }
+            if r.years.is_empty() {
+                println!("Nothing to archive.");
+            } else {
+                println!("\nDone. The live file keeps its size until it is compacted, but it stops growing.");
+                println!("To shrink it on disk, run VACUUM on checkout.db after hours (it needs free disk space).");
+            }
+            Ok(())
+        }
+        "restore" => {
+            let number = o.positional.first().ok_or_else(|| Error::Invalid("restore needs a receipt number: pos-admin restore T01-0042".into()))?;
+            let session = sign_in(o)?;
+            let found = session.find(number)?;
+            match &found.location {
+                Location::Live => return Err(Error::Invalid(format!("{} is already in the live file", found.number))),
+                Location::Archive(file) => println!("{} is in {file}  ({}, total ${:.2})", found.number, found.created_at, found.total),
+            }
+            if !confirm(&format!("Type RESTORE to bring {} back into the live file: ", found.number), "RESTORE")? {
+                println!("Cancelled. Nothing was changed.");
+                return Ok(());
+            }
+            let r = session.restore(number)?;
+            println!("{} is back in the live file ({} lines, ${:.2}).", r.number, r.items, r.money);
+            println!("Safety copy: {}", r.backup.display());
             Ok(())
         }
         "find" => {

@@ -16,6 +16,12 @@ pub enum Error {
     AlreadyRevoked(i64),
     BadSignature,
     ReceiptNotFound(String),
+    /// The sales file is open in another program (a till, a report, a backup tool).
+    SalesFileInUse,
+    /// Till sessions are still open, so sales could still be coming in.
+    OpenSessions(i64),
+    /// A copy made for an archive or restore did not match the original; nothing was removed.
+    CopyMismatch(String),
     Invalid(String),
 }
 
@@ -37,6 +43,16 @@ impl fmt::Display for Error {
             Error::AlreadyRevoked(id) => write!(f, "key {id} is already cancelled"),
             Error::BadSignature => write!(f, "the signature did not match"),
             Error::ReceiptNotFound(n) => write!(f, "no receipt {n} in the live file or the archives"),
+            Error::SalesFileInUse => write!(
+                f,
+                "the sales file is in use. Close the POS on every till (and any report or backup program) and try again"
+            ),
+            Error::OpenSessions(n) => write!(
+                f,
+                "{n} till session{} still open. Close every shift before archiving",
+                if *n == 1 { " is" } else { "s are" }
+            ),
+            Error::CopyMismatch(what) => write!(f, "the copy does not match the original ({what}); nothing was removed from the live file"),
             Error::Invalid(why) => write!(f, "{why}"),
         }
     }

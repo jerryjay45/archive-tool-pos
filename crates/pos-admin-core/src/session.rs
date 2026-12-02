@@ -2,6 +2,7 @@
 //! paired key and written to the admin log, whichever front end (command line or window) called it.
 
 use crate::admindb::{AdminDb, LogEntry, PairedKey};
+use crate::archive::{self, ArchiveResult, RestoreResult};
 use crate::auth::{self, SignedIn};
 use crate::backup::{self, BackupResult};
 use crate::error::Result;
@@ -81,6 +82,33 @@ impl Session {
             "",
             || backup::backup(&self.data, dest, keep),
             |b| format!("{} files to {}", b.files.len(), b.dir.display()),
+        )
+    }
+
+    /// Move old sales into the yearly archive files. The caller must have shown `preview` and had it confirmed.
+    pub fn archive(&self, keep_months: u32) -> Result<ArchiveResult> {
+        self.logged(
+            "archive",
+            &format!("keep {keep_months} months"),
+            || archive::archive(&self.data, keep_months, None),
+            |r| {
+                let n: i64 = r.years.iter().map(|y| y.receipts).sum();
+                if r.years.is_empty() {
+                    "nothing to move".to_string()
+                } else {
+                    format!("{n} receipts moved to {} archive file{}", r.years.len(), if r.years.len() == 1 { "" } else { "s" })
+                }
+            },
+        )
+    }
+
+    /// Bring one archived receipt back into the live file.
+    pub fn restore(&self, number: &str) -> Result<RestoreResult> {
+        self.logged(
+            "restore",
+            number.trim(),
+            || archive::restore(&self.data, number),
+            |r| format!("restored from {}", r.from_file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
         )
     }
 }

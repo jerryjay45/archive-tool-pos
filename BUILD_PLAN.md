@@ -5,8 +5,8 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
 
 ## Ground rules
 - Cargo workspace in this repo. `pos-admin-core` (no screen code), `pos-admin-cli`, later `pos-admin-ui` (Slint).
-- Every part ships with tests before the next part starts. Parts 1 to 3 touch no live sales data until Part 3.
-- Parts 1 and 2 are built and tested (Part 1: sign-in, pairing, revocation, log; Part 2: status, preview, find, backup). Parts 3 to 5 follow in order.
+- Every part ships with tests before the next part starts. Parts 1 and 2 touch no live sales data; Part 3 is the first that does.
+- Parts 1 to 3 are built and tested (Part 1: sign-in, pairing, revocation, log; Part 2: status, preview, find, backup; Part 3: archive, restore). Parts 4 and 5 follow in order.
 - Part 3 must pass the same cases as `tools/archive_sales.py` (10 tests) before the Python tool is retired.
 - Work arrives as numbered patches (`0001-...`), applied with `git am`, authored as Claude.
 
@@ -53,13 +53,21 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
 - Read-only is tested: file bytes and the folder listing are unchanged, and it works while a till has an
   uncommitted sale open.
 
-## Part 3: archive and restore
-- Port `archive_sales.py`: same yearly archive files, `archive_log`, summary tables, 6-month minimum
-  keep (default 24), newest receipt per terminal kept, receipts with recent refunds kept.
-- Same refusals: open till session, sales file in use. Typed `ARCHIVE` confirmation.
-- Cross-test: an archive made by the Python tool is readable by Rust and the reverse, row counts and
-  money totals equal.
-- `find` searches archives read-only; `restore` brings one receipt back.
+## Part 3: archive and restore - built
+- Ported `archive_sales.py` into `pos-admin-core/src/archive.rs`: same yearly archive files, `archive_log`,
+  summary tables, 6-month minimum keep (default 24), newest receipt per terminal kept, receipts with
+  recent refunds kept.
+- Same refusals: open till session, sales file in use (an exclusive lock on the file, in WAL and the
+  default journal mode). The CLI asks for a typed `ARCHIVE` (or `RESTORE`); there is no `--yes`.
+- New archive files take their table and index definitions from the live `checkout.db`, so they match the
+  POS version in use. A safety copy `archive/pre_archive_*.db` is made first (last 3 kept; only files
+  with that exact name pattern are ever pruned).
+- Both tools write `admin.db` / `archive_log` entries; pos-admin also logs who ran it (the stick's label).
+- Tests: `crates/pos-admin-core/tests/part3.rs` (14: the Python tool's cases plus a copy-mismatch guard,
+  journal modes, pruning and the admin log) and `scripts/crosscheck.py`, which runs both tools on the same
+  fake shop in both directions and requires identical live files, summaries and archives.
+- Not done: refunds are not blocked on archived receipts by the POS itself; the rule is that the 6-month
+  minimum keeps anything refundable in the live file, and `restore` handles a late exception.
 
 ## Part 4: close a till session
 - `sessions` command lists open sessions with till (terminal), cashier and age.
