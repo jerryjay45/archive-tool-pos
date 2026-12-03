@@ -1,0 +1,20 @@
+[package]
+name = "pos-admin-ui"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "pos-admin-gui"
+path = "src/main.rs"
+
+[dependencies]
+pos-admin-core = { path = "../pos-admin-core" }
+slint = "1.8"
+
+[build-dependencies]
+slint-build = "1.8"
+
+[dev-dependencies]
+slint = { version = "1.8", features = ["software-renderer-systemfonts"] }
+i-slint-backend-testing = "1.8"
+rusqlite = { version = "0.31", features = ["bundled"] }

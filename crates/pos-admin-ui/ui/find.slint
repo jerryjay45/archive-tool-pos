@@ -1,0 +1,67 @@
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { AmberButton, AmberInput, Card, Heading } from "widgets.slint";
+import { TypedConfirm } from "confirm.slint";
+import { ListView } from "std-widgets.slint";
+
+export component FindPage inherits VerticalLayout {
+    spacing: 12px;
+    Heading {
+        title: "Find a receipt";
+        subtitle: "Looks in the live file first, then in each yearly archive. An archived receipt can be brought back for a late refund.";
+    }
+    Card {
+        VerticalLayout {
+            padding: 14px;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Text { text: "Receipt number"; font-size: 14px; color: Theme.text; vertical-alignment: center; }
+                AmberInput {
+                    width: 200px;
+                    text <=> State.find-number;
+                    placeholder: "T01-0042";
+                    accepted => { State.run-find(State.find-number); }
+                }
+                AmberButton { text: "Find"; clicked => { State.run-find(State.find-number); } }
+            }
+        }
+    }
+    if State.found: Card {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+            Text { text: State.found-title; font-size: 17px; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+            Text { text: State.found-meta; font-size: 13px; color: Theme.label; wrap: word-wrap; }
+            ListView {
+                for l in State.found-lines: Rectangle {
+                    height: 28px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: l.qty; width: 50px; font-size: 13px; color: Theme.text; vertical-alignment: center; horizontal-alignment: right; }
+                        Text { text: l.name; font-size: 13px; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                        Text { text: l.total; width: 100px; font-size: 13px; color: Theme.text; vertical-alignment: center; horizontal-alignment: right; }
+                    }
+                }
+            }
+            for r in State.found-refunds: Text { text: r; font-size: 13px; color: Theme.red; wrap: word-wrap; }
+            if State.found-archived: VerticalLayout {
+                spacing: 8px;
+                Text {
+                    text: "This receipt is in an archive file. Bringing it back puts it in the live file again (a backup is made first) and takes it out of the report summaries. All till sessions must be closed.";
+                    wrap: word-wrap;
+                    font-size: 13px;
+                    color: Theme.text;
+                }
+                TypedConfirm {
+                    word: "RESTORE";
+                    button-text: "Bring it back";
+                    typed <=> State.restore-confirm;
+                    confirmed(typed) => { State.run-restore(State.find-number, typed); }
+                }
+            }
+        }
+    }
+    Rectangle { vertical-stretch: State.found ? 0 : 1; }
+}

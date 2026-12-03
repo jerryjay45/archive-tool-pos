@@ -1,0 +1,56 @@
+import { Theme } from "theme.slint";
+import { AmberButton, AmberInput } from "widgets.slint";
+
+// Every change to the shop's data needs a typed word, as on the command line. The button stays grey until the
+// word matches; the Rust side checks it again, so the screen is a convenience and not the safety.
+export component TypedConfirm inherits HorizontalLayout {
+    in property <string> word;
+    in property <string> button-text;
+    in property <bool> danger: true;
+    in property <bool> enabled: true;
+    in-out property <string> typed;
+    callback confirmed(string);
+    spacing: 12px;
+    alignment: start;
+    VerticalLayout {
+        width: 230px;
+        spacing: 4px;
+        Text { text: "Type " + root.word + " to confirm"; color: Theme.label; font-size: 12px; font-weight: 600; }
+        AmberInput {
+            text <=> root.typed;
+            placeholder: root.word;
+            enabled: root.enabled;
+        }
+    }
+    VerticalLayout {
+        alignment: end;
+        AmberButton {
+            text: root.button-text;
+            danger: root.danger;
+            active: root.enabled && root.typed == root.word;
+            clicked => { root.confirmed(root.typed); }
+        }
+    }
+}
+
+export component Check inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    height: 24px;
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Rectangle {
+            width: 20px;
+            height: 20px;
+            y: 2px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: root.checked ? Theme.accent : white;
+            if root.checked: Text { text: "✓"; color: white; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        Text { text: root.text; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+    }
+    TouchArea { clicked => { root.checked = !root.checked; } }
+}

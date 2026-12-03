@@ -6,7 +6,7 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
 ## Ground rules
 - Cargo workspace in this repo. `pos-admin-core` (no screen code), `pos-admin-cli`, later `pos-admin-ui` (Slint).
 - Every part ships with tests before the next part starts. Parts 1 and 2 touch no live sales data; Part 3 is the first that does.
-- Parts 1 to 4 are built and tested (Part 1: sign-in, pairing, revocation, log; Part 2: status, preview, find, backup; Part 3: archive, restore; Part 4: sessions, close-session). Part 5 (the window) is next.
+- All five parts are built and tested (Part 1: sign-in, pairing, revocation, log; Part 2: status, preview, find, backup; Part 3: archive, restore; Part 4: sessions, close-session; Part 5: the window). What is left is packaging and testing on real Windows PCs.
 - Part 3 must pass the same cases as `tools/archive_sales.py` (10 tests) before the Python tool is retired.
 - Work arrives as numbered patches (`0001-...`), applied with `git am`, authored as Claude.
 
@@ -95,11 +95,20 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
   The `sessions` list shows the same state for each open session before it is closed.
 - The tool never prints the report and never enters a count.
 
-## Part 5: Slint window
-Status, Open sessions, Preview, Archive, Find/Restore, Backup, Keys. Calls the same core as the CLI.
+## Part 5: the window - built
+- `crates/pos-admin-ui`, binary `pos-admin-gui`, Slint 1.19 (the version the Merchant POS Rust app locks) in the POS's
+  amber look. Sign-in screen (data folder, key, PIN, pairing with a manager password, making a key for a new stick) and
+  Overview, Till sessions, Archive sales, Find a receipt, Back up, Keys and log.
+- Every action goes through `Session` in the core, so the window gets the same checks and the same log as the command
+  line. Typed words (CLOSE/FORCE, ARCHIVE, RESTORE) are required by the screen and checked again in the controller.
+- Slow jobs (archive, backup, restore, listing) run on a worker thread behind a "working" overlay.
+- Tested by driving the real window through every screen against a fake shop (10 tests, Slint testing backend), and by
+  drawing every screen with the software renderer to look at the layout (`tests/shots.rs`, `scripts/shots.py`).
+- Not done: a file-picker for the data folder and backup destination (they are typed paths for now), and it has not
+  been run on a real display or on Windows.
 
 ## Packaging
-Single executable that runs from the USB stick. Windows build first, built and tested on Arch as well.
+One executable per program (`pos-admin` and `pos-admin-gui`) that runs from the USB stick. Windows build first, built and tested on Arch as well.
 Code signing is advised, since an unsigned tool that deletes sales is likely to be flagged.
 
 ## Open items

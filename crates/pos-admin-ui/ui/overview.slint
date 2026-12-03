@@ -1,0 +1,96 @@
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { AmberButton, Card, Heading } from "widgets.slint";
+import { ListView } from "std-widgets.slint";
+
+component Stat inherits Card {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> warn: false;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 4px;
+        Text { text: root.label; font-size: 12px; color: Theme.muted; font-weight: 600; }
+        Text { text: root.value; font-size: 18px; font-weight: 700; color: root.warn ? Theme.red : Theme.text; wrap: word-wrap; }
+    }
+}
+
+export component OverviewPage inherits VerticalLayout {
+    spacing: 12px;
+    HorizontalLayout {
+        Heading { title: "Overview"; subtitle: "What is in the live sales file and the yearly archives. Nothing here changes anything."; }
+        VerticalLayout { alignment: start; AmberButton { text: "Refresh"; ghost: true; clicked => { State.refresh-overview(); } } }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        Stat { label: "Live sales file"; value: State.ov-file; }
+        Stat { label: "Receipts in it"; value: State.ov-receipts; }
+        Stat { label: "From – to"; value: State.ov-range; }
+        Stat { label: "Open till sessions"; value: State.ov-sessions; warn: State.ov-sessions-warn; }
+    }
+    Text { text: "Archives"; font-size: 15px; font-weight: 700; color: Theme.text; }
+    Card {
+        VerticalLayout {
+            padding: 4px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 6px;
+                spacing: 8px;
+                Text { text: "FILE"; width: 150px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "SIZE"; width: 90px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "RECEIPTS"; width: 100px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "DATES"; font-size: 11px; font-weight: 700; color: Theme.muted; }
+            }
+            if State.archives.length == 0: Rectangle {
+                height: 40px;
+                Text { x: 12px; text: "No archives yet."; color: Theme.muted; font-size: 13px; vertical-alignment: center; height: parent.height; }
+            }
+            ListView {
+                for a in State.archives: Rectangle {
+                    height: 30px;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 8px;
+                        Text { text: a.file; width: 150px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: a.size; width: 90px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: a.receipts; width: 100px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text {
+                            text: a.problem != "" ? "Could not be read: " + a.problem : a.range;
+                            font-size: 13px;
+                            color: a.problem != "" ? Theme.red : Theme.text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Text { text: "Recent archive runs"; font-size: 15px; font-weight: 700; color: Theme.text; }
+    Card {
+        VerticalLayout {
+            padding: 4px;
+            if State.runs.length == 0: Rectangle {
+                height: 40px;
+                Text { x: 12px; text: "Nothing has been archived or restored yet."; color: Theme.muted; font-size: 13px; vertical-alignment: center; height: parent.height; }
+            }
+            ListView {
+                for r in State.runs: Rectangle {
+                    height: 30px;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 8px;
+                        Text { text: r.when; width: 150px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: r.kind; width: 70px; font-size: 13px; font-weight: 600; color: Theme.accent-dark; vertical-alignment: center; }
+                        Text { text: r.receipts; width: 110px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: r.total; width: 110px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: r.file; font-size: 12px; color: Theme.muted; vertical-alignment: center; overflow: elide; }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,38 @@
+import { Theme } from "theme.slint";
+import { State, ArchiveRow, RunRow, SessionRow, YearRow, LineRow, KeyRow, LogRow, BackupRow } from "state.slint";
+import { SignInPage } from "signin.slint";
+import { MainShell } from "shell.slint";
+
+export { State, ArchiveRow, RunRow, SessionRow, YearRow, LineRow, KeyRow, LogRow, BackupRow }
+
+export component AppWindow inherits Window {
+    title: "pos-admin";
+    min-width: 980px;
+    min-height: 660px;
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    background: Theme.warm-white;
+
+    if State.screen == "signin": SignInPage { }
+    if State.screen == "main": MainShell { }
+
+    if State.busy: Rectangle {
+        background: #0D0D0D99;
+        TouchArea { }
+        Rectangle {
+            width: 340px;
+            height: 96px;
+            border-radius: 12px;
+            background: white;
+            Text {
+                text: State.busy-text;
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

@@ -1,0 +1,85 @@
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { AmberButton, Banner, Card, Heading } from "widgets.slint";
+import { Check, TypedConfirm } from "confirm.slint";
+import { ListView } from "std-widgets.slint";
+
+export component SessionsPage inherits VerticalLayout {
+    spacing: 12px;
+    HorizontalLayout {
+        Heading {
+            title: "Till sessions";
+            subtitle: "A shift is normally closed by a supervisor in the POS. Use this when that cannot be done.";
+        }
+        VerticalLayout { alignment: start; AmberButton { text: "Refresh"; ghost: true; clicked => { State.refresh-sessions(); } } }
+    }
+    Banner { text: State.pos-line; kind: State.pos-running ? "warn" : "info"; }
+
+    Card {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: 4px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 6px;
+                spacing: 8px;
+                Text { text: "SESSION"; width: 90px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "CASHIER"; width: 150px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "OPEN FOR"; width: 80px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "TILLS"; width: 80px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "RECEIPTS"; width: 70px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "SALES"; width: 90px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "AFTER IT IS CLOSED"; font-size: 11px; font-weight: 700; color: Theme.muted; }
+            }
+            if State.sessions.length == 0: Rectangle {
+                height: 40px;
+                Text { x: 12px; text: "No till sessions are open."; color: Theme.muted; font-size: 13px; vertical-alignment: center; height: parent.height; }
+            }
+            ListView {
+                for s in State.sessions: Rectangle {
+                    height: 34px;
+                    background: State.selected-session == s.id ? #FDF0D5 : touch.has-hover ? Theme.warm-white : transparent;
+                    touch := TouchArea { clicked => { State.select-session(s.id); } }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 8px;
+                        Text { text: s.label; width: 90px; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                        Text { text: s.cashier; width: 150px; font-size: 13px; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                        Text { text: s.age; width: 80px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: s.tills; width: 80px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: s.receipts; width: 70px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: s.sales; width: 90px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: s.after; font-size: 13px; color: Theme.label; vertical-alignment: center; overflow: elide; }
+                    }
+                }
+            }
+        }
+    }
+
+    if State.selected-session >= 0: Card {
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            Text { text: State.session-detail; wrap: word-wrap; font-size: 13px; color: Theme.text; }
+            Check {
+                text: "This till has crashed and the POS cannot be closed normally (force)";
+                checked <=> State.close-force;
+            }
+            if State.close-force: Text {
+                text: "Forcing skips the check for a running POS and open files. A cashier who is still selling would be selling on a closed session. Use it only for a till that has crashed.";
+                wrap: word-wrap;
+                font-size: 12px;
+                color: Theme.red;
+            }
+            TypedConfirm {
+                word: State.close-force ? "FORCE" : "CLOSE";
+                button-text: State.close-force ? "Force close this session" : "Close this session";
+                typed <=> State.close-confirm;
+                confirmed(typed) => { State.close-session(State.selected-session, typed, State.close-force); }
+            }
+        }
+    }
+    Banner { text: State.close-result; kind: "ok"; }
+}

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/pos-admin-core", "crates/pos-admin-cli"]
+members = ["crates/pos-admin-core", "crates/pos-admin-cli", "crates/pos-admin-ui"]
 
 [profile.release]
 lto = true

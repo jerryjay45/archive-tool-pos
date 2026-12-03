@@ -17,7 +17,7 @@ What it does today:
 | `restore` | Bring one archived receipt back (for a late refund) | **Yes** |
 | `init-key`, `pair`, `revoke`, `list-keys`, `log`, `whoami` | Manage the sticks that may use the tool | Admin records only |
 
-Not built yet: a window (everything is typed commands for now). See `BUILD_PLAN.md`.
+Everything below can also be done in a window (`pos-admin-gui`, section 2a), which uses the same code and the same checks. See `BUILD_PLAN.md` for how it was built.
 
 ---
 
@@ -40,6 +40,26 @@ cargo build --release
 
 The program is `target/release/pos-admin` (`pos-admin.exe` on Windows). Copy that one file to the USB stick.
 The stick's key file will live next to it.
+
+## 2a. The window
+
+`cargo build --release` also builds `target/release/pos-admin-gui` (`pos-admin-gui.exe` on Windows), the same tool as a
+window. It needs Rust 1.95 or newer (Slint 1.19, the version the Merchant POS Rust app uses) and, on Linux, the same system
+libraries as that app. It takes the same `--data DIR` and `--key FILE` options and uses the same defaults, and it shares
+the key file and `admin.db` with the command-line program, so you can use either on the same stick.
+
+The window has a sign-in screen (data folder, the stick's key, a manager's password the first time a stick is paired with
+a shop) and six screens: **Overview**, **Till sessions**, **Archive sales**, **Find a receipt**, **Back up**, and **Keys and
+log**. They do exactly what the commands of the same names do (`status`, `sessions` and `close-session`, `preview` and
+`archive`, `find` and `restore`, `backup`, `list-keys` and `revoke` and `log`), including:
+
+- **The same typed words.** Closing a session needs `CLOSE` (or `FORCE`), archiving `ARCHIVE`, restoring `RESTORE`. The
+  button stays grey until the word matches, and the program checks it again before doing anything.
+- **The same refusals, in plain words.** An open till session, a POS still running, a file in use, a key that was
+  cancelled: each shows a red message and nothing is changed.
+- **Slow jobs do not freeze it.** An archive or backup runs in the background behind a "working" message.
+- **Everything is logged** with the stick's name, exactly as on the command line.
+- **Cancelling the key you are signed in with** signs the window out at once.
 
 ## 3. First-time setup of a stick
 
@@ -325,4 +345,14 @@ cargo test -p pos-admin-core --test part4    # till sessions and the running-POS
 - `crates/pos-admin-core`: all the logic (no screen code). Everything goes through `Session`, which checks the key
   and writes the log, so a future window gets the same checks as the command line.
 - `crates/pos-admin-cli`: the command line.
+- `crates/pos-admin-ui`: the window (Slint). `ui/*.slint` only show and ask; `src/controller.rs` connects them to the core
+  and `src/view.rs` is only wording and number formatting. The window can do nothing the core would refuse.
+
+```
+cargo test -p pos-admin-ui                                     # drives every screen against a fake shop
+POS_ADMIN_SHOTS=/tmp/shots cargo test -p pos-admin-ui --test shots && python3 scripts/shots.py /tmp/shots
+                                                                # draws every screen to PNG files to look at
+```
+
+If the debug build of Slint fills the disk, `CARGO_PROFILE_DEV_DEBUG=0 cargo test` builds without debug symbols.
 - `BUILD_PLAN.md`: the five-part plan and what each part covers. `2026-11-30-pos-admin-design.md`: the approved design.

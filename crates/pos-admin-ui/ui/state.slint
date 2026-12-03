@@ -1,0 +1,104 @@
+// Everything the screens show and every action they can ask for. The Rust side fills the properties and
+// answers the callbacks; the screens hold no rules of their own (every safety check lives in pos-admin-core).
+
+export struct ArchiveRow { file: string, size: string, receipts: string, range: string, problem: string }
+export struct RunRow { when: string, kind: string, file: string, receipts: string, total: string }
+export struct SessionRow { id: int, label: string, cashier: string, age: string, tills: string, receipts: string, sales: string, after: string }
+export struct YearRow { year: string, receipts: string, lines: string, money: string, range: string }
+export struct LineRow { qty: string, name: string, total: string }
+export struct KeyRow { id: int, label: string, paired: string, approved: string, state: string, active: bool }
+export struct LogRow { when: string, action: string, ok: bool, detail: string }
+export struct BackupRow { name: string, size: string, note: string }
+
+export global State {
+    // ── general ──
+    in-out property <string> screen: "signin"; // signin | main
+    in-out property <string> page: "overview"; // overview | sessions | archive | find | backup | keys
+    in-out property <bool> busy;
+    in-out property <string> busy-text;
+    in-out property <string> banner-text;
+    in-out property <string> banner-kind; // ok | warn | error | info
+    callback go(string);
+
+    // ── sign-in ──
+    in-out property <string> data-dir;
+    in-out property <string> data-note;
+    in-out property <bool> data-ok;
+    in-out property <string> key-path;
+    in-out property <string> key-state: "missing"; // missing | plain | locked | damaged
+    in-out property <string> key-label;
+    in-out property <string> key-note;
+    in-out property <bool> needs-pairing;
+    in-out property <string> pin;
+    in-out property <string> new-label;
+    in-out property <string> new-pin;
+    in-out property <string> new-pin2;
+    in-out property <string> manager-password;
+    callback reload-key();
+    callback create-key();
+    callback sign-in();
+    callback pair-key();
+    callback sign-out();
+    in-out property <string> signed-in-as;
+
+    // ── overview ──
+    in-out property <string> ov-file;
+    in-out property <string> ov-receipts;
+    in-out property <string> ov-range;
+    in-out property <string> ov-sessions;
+    in-out property <bool> ov-sessions-warn;
+    in-out property <[ArchiveRow]> archives;
+    in-out property <[RunRow]> runs;
+    callback refresh-overview();
+
+    // ── till sessions ──
+    in-out property <string> pos-line;
+    in-out property <bool> pos-running;
+    in-out property <[SessionRow]> sessions;
+    in-out property <int> selected-session: -1;
+    in-out property <string> session-detail;
+    in-out property <string> close-confirm;
+    in-out property <bool> close-force;
+    in-out property <string> close-result;
+    callback refresh-sessions();
+    callback select-session(int);
+    callback close-session(int, string, bool); // id, typed word, forced
+
+    // ── archive ──
+    in-out property <string> keep-months: "24";
+    in-out property <[YearRow]> plan;
+    in-out property <string> plan-summary;
+    in-out property <bool> plan-ready;
+    in-out property <string> archive-confirm;
+    in-out property <[string]> archive-result;
+    callback run-preview(string);
+    callback run-archive(string, string); // keep months, typed word
+
+    // ── find / restore ──
+    in-out property <string> find-number;
+    in-out property <bool> found;
+    in-out property <string> found-title;
+    in-out property <string> found-meta;
+    in-out property <[LineRow]> found-lines;
+    in-out property <[string]> found-refunds;
+    in-out property <bool> found-archived;
+    in-out property <string> restore-confirm;
+    callback run-find(string);
+    callback run-restore(string, string); // number, typed word
+
+    // ── backup ──
+    in-out property <string> backup-dest;
+    in-out property <string> backup-keep: "10";
+    in-out property <string> backup-summary;
+    in-out property <[BackupRow]> backup-rows;
+    callback run-backup(string, string); // destination, how many to keep
+
+    // ── keys and log ──
+    in-out property <[KeyRow]> keys;
+    in-out property <[LogRow]> log-rows;
+    in-out property <int> revoke-id: -1;
+    in-out property <string> revoke-reason;
+    in-out property <string> revoke-password;
+    callback refresh-keys();
+    callback revoke-key(int, string, string); // id, reason, manager password
+}

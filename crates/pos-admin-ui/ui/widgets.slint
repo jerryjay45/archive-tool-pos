@@ -1,0 +1,155 @@
+import { Theme } from "theme.slint";
+
+export component HexLogo inherits Rectangle {
+    in property <length> size: 44px;
+    width: size;
+    height: size;
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: "M 50 2 L 91 26 L 91 74 L 50 98 L 9 74 L 9 26 Z";
+        fill: Theme.accent;
+    }
+}
+
+export component AmberButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: true;
+    in property <bool> danger: false;
+    in property <bool> ghost: false;
+    callback clicked();
+
+    height: 38px;
+    min-width: lbl.preferred-width + 28px;
+    border-radius: 8px;
+    border-width: ghost ? 1px : 0px;
+    border-color: Theme.border;
+    background: !active ? #D3D1C7
+        : ghost ? (touch.has-hover ? Theme.border-light : white)
+        : danger ? (touch.pressed ? #6E1B1B : touch.has-hover ? #861F1F : Theme.red)
+        : touch.pressed ? Theme.accent-darker
+        : touch.has-hover ? Theme.accent-dark
+        : Theme.accent;
+
+    touch := TouchArea {
+        enabled: root.active;
+        clicked => { root.clicked(); }
+    }
+    lbl := Text {
+        text: root.text;
+        color: !root.active ? #8A877E : root.ghost ? Theme.text : white;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component AmberInput inherits Rectangle {
+    in-out property <string> text <=> ti.text;
+    in property <string> placeholder;
+    in property <bool> password: false;
+    in property <bool> enabled: true;
+    callback accepted();
+
+    height: 38px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.accent-dark : Theme.border;
+    background: root.enabled ? white : Theme.border-light;
+
+    VerticalLayout {
+        alignment: center;
+        padding-left: 10px;
+        padding-right: 10px;
+        ti := TextInput {
+            font-size: 14px;
+            color: Theme.text;
+            enabled: root.enabled;
+            input-type: root.password ? InputType.password : InputType.text;
+            single-line: true;
+            accepted => { root.accepted(); }
+        }
+    }
+    if ti.text == "" && root.placeholder != "": Text {
+        x: 10px;
+        text: root.placeholder;
+        color: #A8A59B;
+        font-size: 14px;
+        vertical-alignment: center;
+        height: parent.height;
+    }
+}
+
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> password: false;
+    in property <bool> enabled: true;
+    callback accepted();
+    spacing: 4px;
+    Text { text: root.label; color: Theme.label; font-size: 12px; font-weight: 600; }
+    input := AmberInput {
+        placeholder: root.placeholder;
+        password: root.password;
+        enabled: root.enabled;
+        accepted => { root.accepted(); }
+    }
+}
+
+export component Banner inherits Rectangle {
+    in property <string> text;
+    in property <string> kind; // ok | warn | error | info
+    visible: root.text != "";
+    border-radius: 8px;
+    border-width: 1px;
+    background: kind == "ok" ? Theme.green-light : kind == "error" ? Theme.red-light : kind == "warn" ? Theme.warn-light : white;
+    border-color: kind == "ok" ? Theme.green-border : kind == "error" ? Theme.red-border : kind == "warn" ? Theme.warn-border : Theme.border;
+    VerticalLayout {
+        padding: root.text != "" ? 10px : 0px;
+        Text {
+            text: root.text;
+            wrap: word-wrap;
+            font-size: 13px;
+            color: kind == "error" ? Theme.red : Theme.text;
+        }
+    }
+}
+
+export component Card inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    background: white;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.border-light;
+    @children
+}
+
+export component Heading inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    spacing: 2px;
+    Text { text: root.title; font-size: 22px; font-weight: 700; color: Theme.text; }
+    if root.subtitle != "": Text { text: root.subtitle; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+}
+
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <string> kind; // ok | warn | error | info
+    border-radius: 10px;
+    height: 20px;
+    background: kind == "ok" ? Theme.green-light : kind == "error" ? Theme.red-light : kind == "warn" ? Theme.warn-light : Theme.border-light;
+    min-width: pl.preferred-width + 16px;
+    pl := Text {
+        text: root.text;
+        font-size: 11px;
+        font-weight: 600;
+        color: kind == "ok" ? Theme.green : kind == "error" ? Theme.red : kind == "warn" ? Theme.accent-darker : Theme.label;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

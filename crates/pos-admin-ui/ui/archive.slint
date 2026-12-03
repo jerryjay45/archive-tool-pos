@@ -1,0 +1,91 @@
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { AmberButton, AmberInput, Card, Heading } from "widgets.slint";
+import { TypedConfirm } from "confirm.slint";
+import { ListView } from "std-widgets.slint";
+
+export component ArchivePage inherits VerticalLayout {
+    spacing: 12px;
+    Heading {
+        title: "Archive old sales";
+        subtitle: "Moves old receipts into one file per year so the live file stays fast. Report totals are kept, a checked backup is made first, and nothing leaves the live file until its copy has been verified.";
+    }
+    Card {
+        VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Text { text: "Keep the last"; font-size: 14px; color: Theme.text; vertical-alignment: center; }
+                AmberInput { width: 80px; text <=> State.keep-months; accepted => { State.run-preview(State.keep-months); } }
+                Text { text: "months in the live file (at least 6)"; font-size: 14px; color: Theme.text; vertical-alignment: center; }
+                AmberButton { text: "Show what would move"; clicked => { State.run-preview(State.keep-months); } }
+            }
+        }
+    }
+
+    if State.plan-summary != "": Text { text: State.plan-summary; font-size: 14px; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+    if State.plan.length > 0: Card {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: 4px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 6px;
+                spacing: 8px;
+                Text { text: "YEAR"; width: 70px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "RECEIPTS"; width: 100px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "LINES"; width: 100px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "MONEY"; width: 130px; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                Text { text: "DATES"; font-size: 11px; font-weight: 700; color: Theme.muted; }
+            }
+            ListView {
+                for y in State.plan: Rectangle {
+                    height: 32px;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 8px;
+                        Text { text: y.year; width: 70px; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                        Text { text: y.receipts; width: 100px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: y.lines; width: 100px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: y.money; width: 130px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: y.range; font-size: 13px; color: Theme.label; vertical-alignment: center; overflow: elide; }
+                    }
+                }
+            }
+        }
+    }
+    if State.plan-ready: Card {
+        background: Theme.warn-light;
+        border-color: Theme.warn-border;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            Text {
+                text: "Before you archive: every till session must be closed and the POS closed on every till. The tool refuses if not, and changes nothing. This moves the old receipts out of the live file; Find a receipt and Restore can bring one back.";
+                wrap: word-wrap;
+                font-size: 13px;
+                color: Theme.text;
+            }
+            TypedConfirm {
+                word: "ARCHIVE";
+                button-text: "Archive now";
+                typed <=> State.archive-confirm;
+                confirmed(typed) => { State.run-archive(State.keep-months, typed); }
+            }
+        }
+    }
+    if State.archive-result.length > 0: Card {
+        background: Theme.green-light;
+        border-color: Theme.green-border;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 4px;
+            for line in State.archive-result: Text { text: line; wrap: word-wrap; font-size: 13px; color: Theme.text; }
+        }
+    }
+    Rectangle { vertical-stretch: State.plan.length > 0 ? 0 : 1; }
+}

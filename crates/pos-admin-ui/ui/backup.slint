@@ -1,0 +1,49 @@
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { AmberButton, Card, Field, Heading } from "widgets.slint";
+import { ListView } from "std-widgets.slint";
+
+export component BackupPage inherits VerticalLayout {
+    spacing: 12px;
+    Heading {
+        title: "Back up";
+        subtitle: "Copies every database file with SQLite's own backup, so the copy is consistent even if a till has the file open. Each copy is checked before the backup counts. The live files are not changed.";
+    }
+    Card {
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            Field {
+                label: "Where to put it";
+                text <=> State.backup-dest;
+                placeholder: "Leave empty to use the admin-backups folder inside the data folder, or type a folder on another drive";
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                Field { label: "How many backups to keep"; text <=> State.backup-keep; width: 200px; }
+                VerticalLayout { alignment: end; AmberButton { text: "Back up now"; clicked => { State.run-backup(State.backup-dest, State.backup-keep); } } }
+            }
+        }
+    }
+    if State.backup-summary != "": Text { text: State.backup-summary; font-size: 14px; font-weight: 600; color: Theme.green; wrap: word-wrap; }
+    if State.backup-rows.length > 0: Card {
+        VerticalLayout {
+            padding: 4px;
+            ListView {
+                for b in State.backup-rows: Rectangle {
+                    height: 30px;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 8px;
+                        Text { text: b.name; width: 150px; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                        Text { text: b.size; width: 100px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: b.note; font-size: 13px; color: Theme.label; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}

@@ -1,0 +1,118 @@
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { AmberButton, Banner, Card, Field, HexLogo } from "widgets.slint";
+
+export component SignInPage inherits Rectangle {
+    background: Theme.warm-white;
+    VerticalLayout {
+        alignment: center;
+        padding: 24px;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                width: 580px;
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: start;
+                    HexLogo { size: 48px; }
+                    VerticalLayout {
+                        alignment: center;
+                        Text { text: "pos-admin"; font-size: 26px; font-weight: 700; color: Theme.text; }
+                        Text { text: "Maintenance tool for Merchant POS. Sign in with your USB stick."; font-size: 13px; color: Theme.muted; }
+                    }
+                }
+                Banner { text: State.banner-text; kind: State.banner-kind; }
+
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+                        Text { text: "1. The shop's data folder"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                        Field {
+                            label: "Folder with users.db and checkout.db";
+                            text <=> State.data-dir;
+                            accepted => { State.reload-key(); }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            AmberButton { text: "Check this folder"; ghost: true; clicked => { State.reload-key(); } }
+                            Text {
+                                text: State.data-note;
+                                color: State.data-ok ? Theme.green : Theme.red;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+                        Text { text: "2. This stick's key"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                        Text { text: State.key-path; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+
+                        if State.key-state == "missing": VerticalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "This stick has no key yet. Give it a name you will recognise (for example your own name), and a PIN if you want one. Without a PIN, anyone holding the key file can sign in to every shop it is paired with.";
+                                wrap: word-wrap;
+                                font-size: 13px;
+                                color: Theme.label;
+                            }
+                            Field { label: "Name for this stick"; text <=> State.new-label; placeholder: "Tech Jay"; }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Field { label: "PIN (optional, 6 or more characters)"; text <=> State.new-pin; password: true; horizontal-stretch: 1; }
+                                Field { label: "Repeat the PIN"; text <=> State.new-pin2; password: true; horizontal-stretch: 1; }
+                            }
+                            HorizontalLayout { alignment: start; AmberButton { text: "Make the key"; clicked => { State.create-key(); } } }
+                        }
+
+                        if State.key-state == "damaged": Text {
+                            text: State.key-note;
+                            wrap: word-wrap;
+                            font-size: 13px;
+                            color: Theme.red;
+                        }
+
+                        if State.key-state == "plain" || State.key-state == "locked": VerticalLayout {
+                            spacing: 8px;
+                            Text { text: "Key: " + State.key-label; font-size: 14px; font-weight: 600; color: Theme.text; }
+                            if State.key-state == "locked": Field {
+                                label: "PIN";
+                                text <=> State.pin;
+                                password: true;
+                                accepted => { State.sign-in(); }
+                            }
+                            if State.needs-pairing: VerticalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: State.key-note;
+                                    wrap: word-wrap;
+                                    font-size: 13px;
+                                    color: Theme.label;
+                                }
+                                Field {
+                                    label: "A manager's password";
+                                    text <=> State.manager-password;
+                                    password: true;
+                                    accepted => { State.pair-key(); }
+                                }
+                                HorizontalLayout { alignment: start; AmberButton { text: "Pair this stick with this shop"; clicked => { State.pair-key(); } } }
+                            }
+                            if !State.needs-pairing: HorizontalLayout {
+                                alignment: start;
+                                AmberButton { text: "Sign in"; active: State.data-ok; clicked => { State.sign-in(); } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

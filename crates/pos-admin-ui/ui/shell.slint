@@ -1,0 +1,69 @@
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { AmberButton, Banner, HexLogo } from "widgets.slint";
+import { OverviewPage } from "overview.slint";
+import { SessionsPage } from "sessions.slint";
+import { ArchivePage } from "archive.slint";
+import { FindPage } from "find.slint";
+import { BackupPage } from "backup.slint";
+import { KeysPage } from "keys.slint";
+
+component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> page;
+    height: 42px;
+    border-radius: 8px;
+    background: State.page == root.page ? Theme.accent : touch.has-hover ? #2A2A28 : transparent;
+    touch := TouchArea { clicked => { State.go(root.page); } }
+    Text {
+        x: 14px;
+        text: root.text;
+        font-size: 14px;
+        font-weight: State.page == root.page ? 700 : 500;
+        color: State.page == root.page ? Theme.dark : #E8E4D8;
+        vertical-alignment: center;
+        height: parent.height;
+    }
+}
+
+export component MainShell inherits Rectangle {
+    background: Theme.warm-white;
+    HorizontalLayout {
+        Rectangle {
+            width: 220px;
+            background: Theme.dark;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-bottom: 14px;
+                    alignment: start;
+                    HexLogo { size: 30px; }
+                    Text { text: "pos-admin"; color: white; font-size: 18px; font-weight: 700; vertical-alignment: center; }
+                }
+                NavItem { text: "Overview"; page: "overview"; }
+                NavItem { text: "Till sessions"; page: "sessions"; }
+                NavItem { text: "Archive sales"; page: "archive"; }
+                NavItem { text: "Find a receipt"; page: "find"; }
+                NavItem { text: "Back up"; page: "backup"; }
+                NavItem { text: "Keys and log"; page: "keys"; }
+                Rectangle { vertical-stretch: 1; }
+                Text { text: "Signed in as"; color: #8A877E; font-size: 11px; }
+                Text { text: State.signed-in-as; color: white; font-size: 14px; font-weight: 600; overflow: elide; }
+                AmberButton { text: "Sign out"; ghost: true; clicked => { State.sign-out(); } }
+            }
+        }
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Banner { text: State.banner-text; kind: State.banner-kind; }
+            if State.page == "overview": OverviewPage { }
+            if State.page == "sessions": SessionsPage { }
+            if State.page == "archive": ArchivePage { }
+            if State.page == "find": FindPage { }
+            if State.page == "backup": BackupPage { }
+            if State.page == "keys": KeysPage { }
+        }
+    }
+}
