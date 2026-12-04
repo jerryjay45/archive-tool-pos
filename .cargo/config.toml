@@ -1,0 +1,6 @@
+# Building the Windows programs from Linux (for example on Arch: pacman -S mingw-w64-gcc, then
+# rustup target add x86_64-pc-windows-gnu). crt-static makes the .exe self-contained, so it runs from a USB stick
+# on a PC that has nothing installed.
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"
+rustflags = ["-C", "target-feature=+crt-static"]

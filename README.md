@@ -32,20 +32,30 @@ Everything below can also be done in a window (`pos-admin-gui`, section 2a), whi
 
 ## 2. Getting the program
 
-You need a current stable Rust toolchain to build it (it has been built and tested with Rust 1.97):
+You need a current stable Rust toolchain (it has been built and tested with Rust 1.97; the window needs 1.95 or newer).
+
+For the USB stick, one script builds everything and lays it out ready to copy:
 
 ```
-cargo build --release
+scripts/build-usb.sh            # the Windows programs (the tills run Windows)
+scripts/build-usb.sh linux      # or the Linux programs; "both" does both
 ```
 
-The program is `target/release/pos-admin` (`pos-admin.exe` on Windows). Copy that one file to the USB stick.
-The stick's key file will live next to it.
+The result is `dist/pos-admin-usb/` with `windows/pos-admin.exe`, `windows/pos-admin-gui.exe`, a "Command line here"
+shortcut, `README-USB.txt` for the people who use the stick, and `SHA256SUMS.txt`. Copy the contents to the stick; the
+stick's key file will live next to the program.
+
+The Windows programs are built from Linux with MinGW (on Arch: `sudo pacman -S mingw-w64-gcc` and
+`rustup target add x86_64-pc-windows-gnu`; `.cargo/config.toml` sets the linker and links the C runtime in). They are
+single files with no installer and no extra DLLs, and need **Windows 10 or newer** (Rust's own requirement). The window
+draws with Slint's software renderer, so it opens on old till PCs and over remote desktop without a graphics driver.
+
+To build just the command line on the machine you are on: `cargo build --release -p pos-admin`.
 
 ## 2a. The window
 
-`cargo build --release` also builds `target/release/pos-admin-gui` (`pos-admin-gui.exe` on Windows), the same tool as a
-window. It needs Rust 1.95 or newer (Slint 1.19, the version the Merchant POS Rust app uses) and, on Linux, the same system
-libraries as that app. It takes the same `--data DIR` and `--key FILE` options and uses the same defaults, and it shares
+`pos-admin-gui` (`pos-admin-gui.exe` on Windows) is the same tool as a window. It needs Rust 1.95 or newer to build
+(Slint 1.19, the version the Merchant POS Rust app uses) and, on Linux, the X11 or Wayland libraries any desktop program uses. It takes the same `--data DIR` and `--key FILE` options and uses the same defaults, and it shares
 the key file and `admin.db` with the command-line program, so you can use either on the same stick.
 
 The window has a sign-in screen (data folder, the stick's key, a manager's password the first time a stick is paired with

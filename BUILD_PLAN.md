@@ -107,9 +107,16 @@ Design: `2026-11-30-pos-admin-design.md` (approved). Python app facts below were
 - Not done: a file-picker for the data folder and backup destination (they are typed paths for now), and it has not
   been run on a real display or on Windows.
 
-## Packaging
-One executable per program (`pos-admin` and `pos-admin-gui`) that runs from the USB stick. Windows build first, built and tested on Arch as well.
-Code signing is advised, since an unsigned tool that deletes sales is likely to be flagged.
+## Packaging - built
+- `scripts/build-usb.sh [windows|linux|both]` builds `pos-admin` and `pos-admin-gui` and lays out `dist/pos-admin-usb/`
+  (programs, a "Command line here" shortcut for Windows, `usb/README-USB.txt` for the people using the stick, and
+  `SHA256SUMS.txt`). The Windows programs are cross-built with MinGW, link the C runtime in and import only standard
+  Windows DLLs, so each is one file that runs from the stick; they need Windows 10 or newer.
+- The window uses Slint's software renderer only (no OpenGL), for old till PCs and remote desktop.
+- Windows programs are not code-signed, so SmartScreen and some antivirus programs will warn; the stick's README says
+  what to do. Signing needs a paid certificate and is a separate decision.
+- The Windows build was made here and checked as a valid 64-bit Windows program with only system DLL imports, but it
+  has not been run on a Windows PC yet (the Part 4 manual check is the first real run).
 
 ## Open items
 - Run the Part 4 manual check on a real Windows PC (see Part 4).

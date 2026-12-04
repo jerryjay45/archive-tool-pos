@@ -9,12 +9,13 @@ path = "src/main.rs"
 
 [dependencies]
 pos-admin-core = { path = "../pos-admin-core" }
-slint = "1.8"
+# The software renderer only: no OpenGL, so it opens on old till PCs and in remote sessions where a graphics
+# driver is missing or broken. For a form-and-table tool it is plenty fast.
+slint = { version = "1.8", default-features = false, features = ["std", "backend-winit", "renderer-software", "software-renderer-systemfonts", "compat-1-2"] }
 
 [build-dependencies]
 slint-build = "1.8"
 
 [dev-dependencies]
-slint = { version = "1.8", features = ["software-renderer-systemfonts"] }
 i-slint-backend-testing = "1.8"
 rusqlite = { version = "0.31", features = ["bundled"] }
