@@ -1,9 +1,20 @@
 # pos-admin
 
 Maintenance tool for the Merchant POS. It is for upper management and tech staff, not for cashiers. It runs from a
-USB stick, on the PC that holds the shop's data, and works on the same database files as the POS.
+USB stick, on the PC that holds the shop's data, and works on the same database files as the POS. It comes as a
+window (`pos-admin-gui`) and as a command line (`pos-admin`); both do the same things with the same checks, and share
+the same key and the same log.
 
-What it does today:
+**Quick start (the USB stick)**
+
+1. Build the stick's folder with `scripts/build-usb.sh` and copy `dist/pos-admin-usb/` to a USB stick (section 2).
+2. At the shop PC, plug it in and open `windows\pos-admin-gui.exe` (section 2a).
+3. First time only: name the stick and make its key, then have a manager type their password once to pair it with
+   this shop (section 3).
+4. Choose what you need on the left. Anything that changes data asks you to type a word first, and the tool refuses,
+   and changes nothing, if it is not safe (a till session open, the POS running, a file in use).
+
+What it does:
 
 | Command | What it does | Changes data? |
 |---|---|---|
@@ -17,22 +28,25 @@ What it does today:
 | `restore` | Bring one archived receipt back (for a late refund) | **Yes** |
 | `init-key`, `pair`, `revoke`, `list-keys`, `log`, `whoami` | Manage the sticks that may use the tool | Admin records only |
 
-Everything below can also be done in a window (`pos-admin-gui`, section 2a), which uses the same code and the same checks. See `BUILD_PLAN.md` for how it was built.
+Everything in the table can be done in the window as well as on the command line (section 2a). See `BUILD_PLAN.md` for
+how it was built.
 
 ---
 
 ## 1. Before you start
 
-- **Close the POS on every till** before `archive` or `restore`, and close every cashier's shift (count the drawer
-  in the POS first). The tool refuses to run otherwise, and tells you which of the two is the problem.
-- **Windows is the main target.** It has been developed and tested on Linux. Test it on a real Windows PC before
-  relying on it in a shop.
+- **Close the POS on every till** before `archive` or `restore`, and close every cashier's shift. A supervisor closes a
+  shift in the POS (and counts the drawer, if the shop counts). When that cannot be done, `close-session` can close it
+  (section 7a). The tool refuses to run otherwise, and tells you which of the two is the problem.
+- **Windows is the main target.** The programs are built for Windows 10 or newer from Linux and tested on Linux. They
+  have not yet been run on a real Windows PC, so do the 2-minute check in `BUILD_PLAN.md` (Part 4) before relying on
+  them in a shop. Section 12 lists the other known limits.
 - **Make a backup first** if you are unsure. `archive` and `restore` take their own safety copy, but a full
   `backup` to another drive costs a minute and is worth it before the first archive in a shop.
 
 ## 2. Getting the program
 
-You need a current stable Rust toolchain (it has been built and tested with Rust 1.97; the window needs 1.95 or newer).
+You need Rust 1.95 or newer (the window's Slint 1.19 requires it; it has been built with 1.97 and 1.100, and the tests run on 1.97).
 
 For the USB stick, one script builds everything and lays it out ready to copy:
 
@@ -54,14 +68,15 @@ To build just the command line on the machine you are on: `cargo build --release
 
 ## 2a. The window
 
-`pos-admin-gui` (`pos-admin-gui.exe` on Windows) is the same tool as a window. It needs Rust 1.95 or newer to build
-(Slint 1.19, the version the Merchant POS Rust app uses) and, on Linux, the X11 or Wayland libraries any desktop program uses. It takes the same `--data DIR` and `--key FILE` options and uses the same defaults, and it shares
-the key file and `admin.db` with the command-line program, so you can use either on the same stick.
+`pos-admin-gui` (`pos-admin-gui.exe` on Windows) is the same tool as a window. It takes the same `--data DIR` and
+`--key FILE` options and uses the same defaults, and it shares the key file and `admin.db` with the command-line
+program, so you can use either on the same stick. Building it needs Rust 1.95 or newer; on Linux it uses the X11 or
+Wayland libraries any desktop program uses.
 
-The window has a sign-in screen (data folder, the stick's key, a manager's password the first time a stick is paired with
-a shop) and six screens: **Overview**, **Till sessions**, **Archive sales**, **Find a receipt**, **Back up**, and **Keys and
-log**. They do exactly what the commands of the same names do (`status`, `sessions` and `close-session`, `preview` and
-`archive`, `find` and `restore`, `backup`, `list-keys` and `revoke` and `log`), including:
+The window has a sign-in screen (the shop's data folder, the stick's key, and a manager's password the first time a
+stick is paired with a shop) and six screens: **Overview**, **Till sessions**, **Archive sales**, **Find a receipt**,
+**Back up**, and **Keys and log**. They do exactly what the commands of the same names do (`status`; `sessions` and
+`close-session`; `preview` and `archive`; `find` and `restore`; `backup`; `list-keys`, `revoke` and `log`), including:
 
 - **The same typed words.** Closing a session needs `CLOSE` (or `FORCE`), archiving `ARCHIVE`, restoring `RESTORE`. The
   button stays grey until the word matches, and the program checks it again before doing anything.
@@ -73,7 +88,8 @@ log**. They do exactly what the commands of the same names do (`status`, `sessio
 
 ## 3. First-time setup of a stick
 
-Do this once per stick.
+Do this once per stick. (In the window, the sign-in screen does both steps: it offers to make the key if the stick has
+none, and to pair it if the shop does not know it yet.)
 
 **a) Make the stick's key**
 
@@ -82,9 +98,9 @@ pos-admin init-key --label "Tech Jay" --pin
 ```
 
 - `--label` is a name for the stick. It appears in the log next to everything this stick does.
-- `--pin` locks the key with a PIN, which it asks you to type. A longer PIN is harder to guess; the tool does not
-  enforce a minimum length. Without a PIN, anyone who copies the key file can use it on every shop it is paired
-  with. **Use a PIN.** If you forget it, make a new key and pair it again.
+- `--pin` locks the key with a PIN, which it asks you to type twice. Use 6 or more characters: the tool warns about
+  shorter ones but does not enforce a minimum. Without a PIN, anyone who copies the key file can use it on every shop
+  it is paired with. **Use a PIN.** If you forget it, make a new key and pair it again.
 - This creates `pos-admin.key` next to the program. Do not email it or copy it anywhere else.
 
 **b) Pair the stick with a shop**
@@ -113,6 +129,11 @@ pos-admin status --data "D:\MyShop\data"
 ```
 
 To use a key file in another place, add `--key FILE`.
+
+In the window, the data folder is a field on the sign-in screen, and "Check this folder" says whether `users.db` was
+found there. The window does not remember it between runs. To avoid retyping it on a till that is not at the default
+location, make a shortcut: right-click `pos-admin-gui.exe`, choose "Create shortcut", open its Properties, and add
+`--data "D:\MyShop\data"` to the end of the Target box.
 
 Every command except `init-key`, `pair` and `revoke` signs in with the stick first, and asks for the PIN if the key
 has one.
@@ -176,7 +197,7 @@ refunded.
 
 **Step 2: archive**
 
-Close the POS everywhere and every shift, then:
+Close the POS everywhere and every shift (section 7a if one cannot be closed in the POS), then:
 
 ```
 pos-admin archive --keep-months 24
@@ -325,6 +346,8 @@ A refused or failed attempt shows `FAIL` in place of `ok`.
 | `this key is not paired with this shop` | Run `pos-admin pair` on this PC. |
 | `this key was cancelled for this shop` | The stick was revoked. Make and pair a new key. |
 | `wrong PIN` | Try again. If you have forgotten it, make a new key (`init-key`) and pair it. |
+| `the key file is not usable` | The key file is damaged or is not a pos-admin key. Use the right stick, or move the file away and make a new key. |
+| Windows says "Windows protected your PC" | The programs are not signed. Choose "More info", then "Run anyway". An antivirus may need to be told to allow them. |
 
 If a run is ever interrupted (power cut, PC switched off), run `status`, then run `archive` again. Each step is
 all-or-nothing and the tool is written so that running it again finishes the job, but this has not been tested
@@ -346,23 +369,38 @@ POS_PY_REPO=/path/to/POS-Second-time python3 scripts/crosscheck.py
 
 ## 11. For developers
 
-```
-cargo test                      # all tests
-cargo test -p pos-admin-core --test part3    # archive and restore only
-cargo test -p pos-admin-core --test part4    # till sessions and the running-POS check
-```
-
-- `crates/pos-admin-core`: all the logic (no screen code). Everything goes through `Session`, which checks the key
-  and writes the log, so a future window gets the same checks as the command line.
+- `crates/pos-admin-core`: all the logic (no screen code). Everything goes through `Session`, which checks the key and
+  writes the log, so the command line and the window get the same checks.
 - `crates/pos-admin-cli`: the command line.
-- `crates/pos-admin-ui`: the window (Slint). `ui/*.slint` only show and ask; `src/controller.rs` connects them to the core
-  and `src/view.rs` is only wording and number formatting. The window can do nothing the core would refuse.
+- `crates/pos-admin-ui`: the window (Slint, software renderer only). `ui/*.slint` only show and ask;
+  `src/controller.rs` connects them to the core and `src/view.rs` is only wording and number formatting. The window can
+  do nothing the core would refuse.
+- `scripts/build-usb.sh`: builds the stick's folder (section 2). `.cargo/config.toml`: Windows cross-build settings.
+- `scripts/crosscheck.py`, `scripts/crosscheck_sessions.py`: the checks against the Python POS (section 10).
+- `scripts/shots.py`: turns the screen pictures into PNGs (below). `usb/README-USB.txt`: the stick's instructions.
+- `BUILD_PLAN.md`: the five-part plan and what each part covers. `2026-11-30-pos-admin-design.md`: the approved design.
 
 ```
+cargo test                                                     # all tests
+cargo test -p pos-admin-core --test part3                      # archive and restore only
+cargo test -p pos-admin-core --test part4                      # till sessions and the running-POS check
 cargo test -p pos-admin-ui                                     # drives every screen against a fake shop
 POS_ADMIN_SHOTS=/tmp/shots cargo test -p pos-admin-ui --test shots && python3 scripts/shots.py /tmp/shots
-                                                                # draws every screen to PNG files to look at
+                                                               # draws every screen to PNG files to look at
 ```
 
 If the debug build of Slint fills the disk, `CARGO_PROFILE_DEV_DEBUG=0 cargo test` builds without debug symbols.
-- `BUILD_PLAN.md`: the five-part plan and what each part covers. `2026-11-30-pos-admin-design.md`: the approved design.
+
+## 12. Known limits
+
+- **Not yet run on a real Windows PC.** The Windows programs were cross-built on Linux and checked to be valid
+  64-bit Windows programs that need only standard Windows DLLs, but nobody has run them on Windows yet. The running-POS
+  check in particular needs the 2-minute check in `BUILD_PLAN.md` (Part 4).
+- **Windows 10 or newer, 64-bit.** Current Rust does not support Windows 7 or 8.
+- **Not code-signed.** Windows SmartScreen and some antivirus programs will warn (see section 9). Signing needs a paid
+  certificate.
+- **The running-POS check only sees this PC.** For a till on another PC, only the "file is open" check helps.
+- **The window has no file picker and does not remember the data folder** (section 4).
+- **`restore` expects an archive made by this tool or the Python tool.** Both keep the report summaries correct. An
+  archive put together by hand without those summaries could leave the summaries wrong after a restore.
+- **A power cut during an archive has not been tested** for real (section 9).
