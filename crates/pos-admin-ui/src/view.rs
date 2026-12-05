@@ -227,7 +227,7 @@ pub fn found_view(f: &Found) -> FoundView {
         lines: f
             .items
             .iter()
-            .map(|l| LineRow { qty: format!("{} x", l.quantity).into(), name: l.name.clone().into(), total: money(l.line_total).into() })
+            .map(|l| LineRow { qty: format!("{} x", pos_admin_core::sales::format_quantity(l.quantity)).into(), name: l.name.clone().into(), total: money(l.line_total).into() })
             .collect(),
         refunds: f
             .refunds

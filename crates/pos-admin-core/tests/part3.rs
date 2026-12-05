@@ -293,6 +293,80 @@ fn restore_brings_a_receipt_back_and_takes_it_out_of_the_summaries() {
 }
 
 #[test]
+fn restore_refuses_when_the_summaries_never_included_the_receipt() {
+    let s = shop("WAL");
+    archive::archive(&s.data, 24, Some(TODAY)).unwrap();
+    // an archive put together by hand: its sales were never added to the report summaries
+    for t in ["sales_daily", "sales_monthly_items", "sales_daily_refunds"] {
+        Connection::open(s.data.checkout_db()).unwrap().execute(&format!("DELETE FROM {t}"), []).unwrap();
+    }
+    let live_before = numbers(&s);
+    let runs: i64 = live(&s, "SELECT COUNT(*) FROM archive_log");
+
+    assert!(matches!(archive::restore(&s.data, "T01-0004"), Err(Error::SummariesDoNotCover(n)) if n == "T01-0004"));
+
+    assert_eq!(numbers(&s), live_before, "nothing came back");
+    assert_eq!(archive_total(&s, "SELECT COUNT(*) FROM receipts WHERE receipt_number = 'T01-0004'"), 1.0, "it is still in the archive");
+    for t in ["sales_daily", "sales_monthly_items", "sales_daily_refunds"] {
+        assert_eq!(live::<i64>(&s, &format!("SELECT COUNT(*) FROM {t}")), 0, "{t} was rolled back, with no negative rows left");
+    }
+    assert_eq!(live::<i64>(&s, "SELECT COUNT(*) FROM archive_log"), runs, "no restore was logged");
+}
+
+fn decimal_receipt(con: &Connection, number: &str, at: &str, lines: &[(&str, f64, f64)]) {
+    let total: f64 = lines.iter().map(|l| l.2).sum();
+    con.execute(
+        "INSERT INTO receipts (receipt_number, user_id, session_id, subtotal, total, created_at) VALUES (?1, 1, 1, ?3, ?3, ?2)",
+        rusqlite::params![number, at, total],
+    )
+    .unwrap();
+    let id = con.last_insert_rowid();
+    for (name, qty, line) in lines {
+        con.execute(
+            "INSERT INTO receipt_items (receipt_id, barcode, product_name, quantity, unit_price, line_total) VALUES (?1, '1', ?2, ?3, ?4, ?4)",
+            rusqlite::params![id, name, qty, line],
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn quantities_are_shown_the_way_people_write_them() {
+    for (q, text) in [(3.0, "3"), (0.5, "0.5"), (3.5, "3.5"), (2.125, "2.125"), (0.1 + 0.2, "0.3"), (1234.0, "1234"), (0.0004, "0")] {
+        assert_eq!(sales::format_quantity(q), text, "{q}");
+    }
+}
+
+#[test]
+fn decimal_quantities_are_found_archived_and_restored_without_leftovers() {
+    // The POS sells by weight now (0.5, 3.5): the quantity column keeps real numbers in it.
+    let s = shop("WAL");
+    {
+        let con = Connection::open(s.data.checkout_db()).unwrap();
+        decimal_receipt(&con, "T05-0001", "2023-03-03 10:00:00", &[("Rice", 0.1, 1.0), ("Cheese", 0.5, 5.0)]);
+        decimal_receipt(&con, "T05-0002", "2023-03-04 10:00:00", &[("Rice", 0.2, 2.0), ("Cheese", 3.5, 35.0)]);
+        decimal_receipt(&con, "T05-0003", "2026-11-05 10:00:00", &[("Rice", 1.5, 15.0)]); // the terminal's newest stays
+    }
+    let f = sales::find(&s.data, "t05-0001").unwrap();
+    assert_eq!(f.items[1].quantity, 0.5);
+    assert_eq!(sales::format_quantity(f.items[1].quantity), "0.5");
+
+    archive::archive(&s.data, 24, Some(TODAY)).unwrap();
+    // 0.1 + 0.2 is 0.30000000000000004 in floating point; the summary keeps three decimals, as the POS's stock does
+    assert_eq!(live::<f64>(&s, "SELECT quantity FROM sales_monthly_items WHERE product_name = 'Rice'"), 0.3);
+    assert_eq!(live::<f64>(&s, "SELECT quantity FROM sales_monthly_items WHERE product_name = 'Cheese'"), 4.0);
+    assert_eq!(sales::find(&s.data, "T05-0002").unwrap().items[1].quantity, 3.5, "read back from the archive file");
+
+    archive::restore(&s.data, "T05-0001").unwrap();
+    assert_eq!(live::<f64>(&s, "SELECT quantity FROM sales_monthly_items WHERE product_name = 'Rice'"), 0.2);
+    assert_eq!(live::<f64>(&s, "SELECT quantity FROM receipt_items WHERE product_name = 'Cheese' AND receipt_id = (SELECT id FROM receipts WHERE receipt_number = 'T05-0001')"), 0.5);
+
+    // the second restore must not be refused or leave a speck behind (0.30000000000000004 - 0.1 - 0.2 is not 0)
+    archive::restore(&s.data, "T05-0002").unwrap();
+    assert_eq!(live::<i64>(&s, "SELECT COUNT(*) FROM sales_monthly_items WHERE product_name IN ('Rice', 'Cheese')"), 0, "no leftover rows");
+}
+
+#[test]
 fn restoring_an_unknown_receipt_changes_nothing() {
     let s = shop("WAL");
     archive::archive(&s.data, 24, Some(TODAY)).unwrap();

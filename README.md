@@ -256,6 +256,13 @@ T01-0042 is in sales_2024.db
 its lines and refunds) back into the live file, takes it out of the summary tables so nothing is counted twice, and
 removes it from the archive file. The POS can then refund it as normal. The next `archive` will move it again.
 
+`restore` refuses, and changes nothing, if the report summaries never included the receipt (an archive put together by
+hand rather than by this tool or the Python tool): taking it out of the summaries would leave the reports wrong.
+
+Quantities may be decimals (0.5, 3.5), as the POS now allows. They are shown the way people write them (`3`, `0.5`,
+never `3.000`), and the monthly summary keeps three decimals, like the POS's stock, so adding and taking out receipts
+never leaves a speck behind.
+
 ## 7a. Closing a till session
 
 Archiving needs every till session closed. A supervisor normally ends the shift in the POS. When that cannot be done
@@ -346,6 +353,7 @@ A refused or failed attempt shows `FAIL` in place of `ok`.
 | `this key is not paired with this shop` | Run `pos-admin pair` on this PC. |
 | `this key was cancelled for this shop` | The stick was revoked. Make and pair a new key. |
 | `wrong PIN` | Try again. If you have forgotten it, make a new key (`init-key`) and pair it. |
+| `the report summaries do not include R (its archive was made without them)` | That archive was not made by this tool or the Python tool, so `restore` would leave the reports wrong. Nothing was changed. |
 | `the key file is not usable` | The key file is damaged or is not a pos-admin key. Use the right stick, or move the file away and make a new key. |
 | Windows says "Windows protected your PC" | The programs are not signed. Choose "More info", then "Run anyway". An antivirus may need to be told to allow them. |
 
@@ -363,6 +371,11 @@ tables, so they can be mixed: an archive made by one can be searched, restored f
 ```
 POS_PY_REPO=/path/to/POS-Second-time python3 scripts/crosscheck.py
 ```
+
+With decimal quantities the Python tool adds up the monthly item summary without rounding. If the two tools are mixed,
+a speck of floating-point error (far below 0.001) can remain in a summary row; `restore` here tolerates it, and the
+POS's reports are unaffected. (`scripts/crosscheck.py` also expects `tools/bench_scale.py` in the POS repo, which the
+current `main` and `Testing-branch` do not have; point it at a checkout that does.)
 
 `scripts/crosscheck_sessions.py` does the same for closing a session: the POS's own `close_session` and
 `pos-admin close-session` must write identical session rows under each cash drawer setting.
@@ -401,6 +414,4 @@ If the debug build of Slint fills the disk, `CARGO_PROFILE_DEV_DEBUG=0 cargo tes
   certificate.
 - **The running-POS check only sees this PC.** For a till on another PC, only the "file is open" check helps.
 - **The window has no file picker and does not remember the data folder** (section 4).
-- **`restore` expects an archive made by this tool or the Python tool.** Both keep the report summaries correct. An
-  archive put together by hand without those summaries could leave the summaries wrong after a restore.
 - **A power cut during an archive has not been tested** for real (section 9).

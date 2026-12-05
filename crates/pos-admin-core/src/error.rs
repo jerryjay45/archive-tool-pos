@@ -22,6 +22,8 @@ pub enum Error {
     OpenSessions(i64),
     /// A copy made for an archive or restore did not match the original; nothing was removed.
     CopyMismatch(String),
+    /// A restore would leave the report summaries wrong (the archive was made without them).
+    SummariesDoNotCover(String),
     /// The POS program is running on this PC (names and process ids).
     PosRunning(String),
     /// A POS database file is held open by another program (a till).
@@ -57,6 +59,10 @@ impl fmt::Display for Error {
                 f,
                 "{n} till session{} still open. Close every shift before archiving",
                 if *n == 1 { " is" } else { "s are" }
+            ),
+            Error::SummariesDoNotCover(n) => write!(
+                f,
+                "the report summaries do not include {n} (its archive was made without them), so bringing it back would leave the reports wrong; nothing was changed"
             ),
             Error::CopyMismatch(what) => write!(f, "the copy does not match the original ({what}); nothing was removed from the live file"),
             Error::PosRunning(who) => write!(

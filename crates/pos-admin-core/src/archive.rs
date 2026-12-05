@@ -240,11 +240,11 @@ fn apply_summaries(con: &Connection, sign: i64) -> Result<()> {
 
          INSERT INTO sales_monthly_items (month, product_id, product_name, quantity, amount)
          SELECT substr(r.created_at, 1, 7), COALESCE(ri.product_id, 0), ri.product_name,
-                SUM(ri.quantity) * {s}, ROUND(SUM(ri.line_total) * {s}, 2)
+                ROUND(SUM(ri.quantity) * {s}, 3), ROUND(SUM(ri.line_total) * {s}, 2)
          FROM receipt_items ri JOIN receipts r ON r.id = ri.receipt_id
          WHERE r.id IN (SELECT id FROM temp._arch) AND r.status != 'voided' GROUP BY 1, 2, 3
          ON CONFLICT (month, product_id, product_name) DO UPDATE SET
-             quantity = quantity + excluded.quantity, amount = ROUND(amount + excluded.amount, 2);
+             quantity = ROUND(quantity + excluded.quantity, 3), amount = ROUND(amount + excluded.amount, 2);
 
          INSERT INTO sales_daily_refunds (day, refund_type, refunds, amount)
          SELECT substr(created_at, 1, 10), refund_type, COUNT(*) * {s}, ROUND(SUM(amount) * {s}, 2)
@@ -253,7 +253,7 @@ fn apply_summaries(con: &Connection, sign: i64) -> Result<()> {
              refunds = refunds + excluded.refunds, amount = ROUND(amount + excluded.amount, 2);
 
          DELETE FROM sales_daily WHERE receipts = 0;
-         DELETE FROM sales_monthly_items WHERE quantity = 0 AND amount = 0;
+         DELETE FROM sales_monthly_items WHERE ROUND(quantity, 3) = 0 AND ROUND(amount, 2) = 0;
          DELETE FROM sales_daily_refunds WHERE refunds = 0;"
     ))?;
     Ok(())
@@ -405,6 +405,19 @@ pub fn archive(data: &DataDir, keep_months: u32, today_override: Option<&str>) -
 
 // ── restore ─────────────────────────────────────────────────────────────────────────────────
 
+/// After taking a receipt out of the summaries: did any count go below zero? That can only happen if the receipt was
+/// never in them.
+fn summaries_went_negative(con: &Connection) -> Result<bool> {
+    let n: i64 = con.query_row(
+        "SELECT (SELECT COUNT(*) FROM sales_daily WHERE receipts < 0)
+              + (SELECT COUNT(*) FROM sales_monthly_items WHERE quantity < -0.0005)
+              + (SELECT COUNT(*) FROM sales_daily_refunds WHERE refunds < 0)",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(n > 0)
+}
+
 fn restore_from(con: &Connection, source: &Path, number: &str, data: &DataDir) -> Result<RestoreResult> {
     let backup = backup_live(con, data)?;
     con.execute("ATTACH DATABASE ?1 AS arc", [source.to_string_lossy().as_ref()])?;
@@ -419,6 +432,11 @@ fn restore_from(con: &Connection, source: &Path, number: &str, data: &DataDir) -
         return Err(Error::CopyMismatch(format!("live {} / archive {}", now.describe(), before.describe())));
     }
     apply_summaries(con, -1)?; // the detail is back in the live file, so it leaves the summaries
+    if summaries_went_negative(con)? {
+        // The archive was not made by this tool or the Python tool, so its sales were never added to the summaries.
+        // Taking them out would leave negative totals in the reports; refuse (the caller rolls everything back).
+        return Err(Error::SummariesDoNotCover(number.to_string()));
+    }
     log_run(con, "restore", source, None, &before)?;
     con.execute_batch("COMMIT")?;
 

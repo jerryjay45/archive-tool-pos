@@ -438,7 +438,7 @@ fn run(cmd: &str, o: &Opts) -> Result<(), Error> {
                 f.created_at, f.status, f.payment_method, f.total, f.subtotal, f.gct_amount, f.discount_amount
             );
             for it in &f.items {
-                println!("    {:>4} x {:<40} ${:>10.2}", it.quantity, it.name, it.line_total);
+                println!("    {:>6} x {:<40} ${:>10.2}", pos_admin_core::sales::format_quantity(it.quantity), it.name, it.line_total);
             }
             for r in &f.refunds {
                 println!("    refund ({}) {}  ${:.2}  {}", r.refund_type, r.created_at, r.amount, r.reason);

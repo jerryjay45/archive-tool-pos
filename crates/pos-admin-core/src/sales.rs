@@ -312,6 +312,16 @@ pub fn preview(data: &DataDir, keep_months: u32, today_override: Option<&str>) -
 
 // ── finding one receipt ─────────────────────────────────────────────────────────────────────
 
+/// A quantity the way people write it: 3, 0.5, 3.5, never 3.000 (the POS keeps three decimals).
+pub fn format_quantity(q: f64) -> String {
+    let r = (q * 1000.0).round() / 1000.0;
+    if r == r.trunc() {
+        format!("{}", r as i64)
+    } else {
+        format!("{r:.3}").trim_end_matches('0').trim_end_matches('.').to_string()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Location {
     Live,
@@ -320,7 +330,8 @@ pub enum Location {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReceiptLine {
-    pub quantity: i64,
+    /// Whole or decimal (the POS sells 0.5 and 3.5), as stored.
+    pub quantity: f64,
     pub name: String,
     pub line_total: f64,
 }
